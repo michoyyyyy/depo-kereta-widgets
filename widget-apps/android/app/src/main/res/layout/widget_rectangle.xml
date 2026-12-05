@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widgetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:padding="16dp"
+    android:background="@drawable/widget_background">
+
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/widgetStation" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="STASIUN DELANGGU" android:textColor="#A8B5D4" android:textSize="10sp" android:textStyle="bold" android:maxLines="1" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="BERIKUTNYA" android:textColor="#9DEBD8" android:textSize="9sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="9dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/widgetTrainNo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="8dp" android:paddingVertical="4dp" android:background="#111628" android:text="126" android:textColor="#E8ECFA" android:textSize="12sp" android:textStyle="bold" />
+            <TextView android:id="@+id/widgetTrainName" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="9dp" android:layout_weight="1" android:text="Batavia" android:textColor="#FFFFFF" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <TextView android:id="@+id/widgetRelation" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="GMR-SLO" android:textColor="#B7C1D9" android:textSize="11sp" />
+        <TextView android:id="@+id/widgetDirection" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:text="Arah Solo / Timur" android:textColor="#A6E8D9" android:textSize="10sp" android:maxLines="1" />
+        <TextView android:id="@+id/widgetEventTime" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Datang 17:32 WIB · REGULER" android:textColor="#D1D8E9" android:textSize="10sp" />
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="124dp" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical" android:background="#17192C">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="HITUNG MUNDUR" android:textColor="#9BA8C5" android:textSize="9sp" android:textStyle="bold" />
+        <Chronometer android:id="@+id/widgetCountdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:format="%s" android:textColor="#9DEBD8" android:textSize="24sp" android:textStyle="bold" />
+        <TextView android:id="@+id/widgetUpdated" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="UPDATE 15s" android:textColor="#8795B1" android:textSize="8sp" />
+    </LinearLayout>
+</LinearLayout>
