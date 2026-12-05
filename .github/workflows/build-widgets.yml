@@ -1,0 +1,120 @@
+
+name: Build Depo Kereta Widgets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEPO_WIDGET_API_BASE: ${{ vars.DEPO_WIDGET_API_BASE }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure public widget API
+        run: python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE"
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+
+      - name: Build debug APK
+        working-directory: widget-apps/android
+        run: gradle --no-daemon clean assembleDebug
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: depo-kereta-android-debug-apk
+          path: widget-apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-unsigned-ipa:
+    name: Build unsigned iOS IPA for Sideloadly
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEPO_WIDGET_API_BASE: ${{ vars.DEPO_WIDGET_API_BASE }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Configure public widget API
+        run: python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE"
+
+      - name: Generate Xcode project
+        working-directory: widget-apps/ios
+        run: |
+          xcodegen generate --spec project.yml
+          xcodebuild -list -project DepoKeretaWidget.xcodeproj
+
+      - name: Build unsigned iOS app and WidgetKit extension
+        working-directory: widget-apps/ios
+        run: |
+          set -euo pipefail
+          DERIVED_DATA="$RUNNER_TEMP/DepoKeretaDerivedData"
+
+          xcodebuild \
+            -project DepoKeretaWidget.xcodeproj \
+            -scheme DepoKeretaWidgetApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$DERIVED_DATA" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build
+
+          APP_PATH="$DERIVED_DATA/Build/Products/Release-iphoneos/DepoKeretaWidgetApp.app"
+          EXTENSION_PATH="$APP_PATH/PlugIns/DepoKeretaWidgetExtension.appex"
+
+          test -d "$APP_PATH"
+          test -d "$EXTENSION_PATH"
+
+          IPA_ROOT="$RUNNER_TEMP/DepoKeretaIPA"
+          mkdir -p "$IPA_ROOT/Payload" "$GITHUB_WORKSPACE/artifacts/ios"
+
+          ditto "$APP_PATH" "$IPA_ROOT/Payload/DepoKeretaWidgetApp.app"
+
+          cd "$IPA_ROOT"
+          /usr/bin/zip -qry "$GITHUB_WORKSPACE/artifacts/ios/DepoKeretaWidget-unsigned.ipa" Payload
+
+      - name: Upload unsigned IPA for local signing
+        uses: actions/upload-artifact@v7
+        with:
+          name: depo-kereta-ios-unsigned-ipa
+          path: artifacts/ios/DepoKeretaWidget-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
