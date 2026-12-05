@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""Static integrity checks for Depo Kereta native widget sources."""
+from pathlib import Path
+import plistlib
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+errors: list[str] = []
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        errors.append(message)
+
+
+ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
+android = ROOT / "widget-apps/android/app/src/main"
+manifest = android / "AndroidManifest.xml"
+info = android / "res/xml/train_widget_info.xml"
+strings = android / "res/values/strings.xml"
+
+# Android XML, manifest and layout IDs.
+for path in android.rglob("*.xml"):
+    try:
+        ET.parse(path)
+    except Exception as exc:
+        errors.append(f"Invalid Android XML: {path.relative_to(ROOT)}: {exc}")
+
+for path in (manifest, info, strings):
+    require(path.exists(), f"Missing Android file: {path.relative_to(ROOT)}")
+
+if info.exists():
+    root = ET.parse(info).getroot()
+    require(root.attrib.get(ANDROID_NS + "widgetCategory") == "home_screen|keyguard",
+            "Android widgetCategory must declare home_screen|keyguard")
+    require(root.attrib.get(ANDROID_NS + "initialKeyguardLayout") == "@layout/widget_lock_screen",
+            "Android keyguard initial layout is not configured")
+
+layout_files = ("widget_square.xml", "widget_rectangle.xml", "widget_tall.xml", "widget_lock_screen.xml")
+for layout in layout_files:
+    require((android / "res/layout" / layout).exists(), f"Missing responsive Android layout: {layout}")
+
+required_android_ids = {
+    "widgetRoot", "widgetStation", "widgetTrainNo", "widgetTrainName", "widgetRelation",
+    "widgetEventLabel", "widgetEventTime", "widgetCountdown", "widgetUpdated"
+}
+for layout in layout_files:
+    path = android / "res/layout" / layout
+    if not path.exists():
+        continue
+    content = path.read_text(encoding="utf-8")
+    ids = set(re.findall(r"@\+id/([A-Za-z0-9_]+)", content))
+    require(required_android_ids.issubset(ids),
+            f"Layout {layout} does not contain all required widget IDs")
+
+# Android persistent themes and offline implementation.
+expected_themes = [
+    "midnight", "deep_navy", "ocean", "blue_current", "teal", "jade", "forest", "olive",
+    "indigo", "cobalt", "violet", "plum", "rose", "burgundy", "ember", "terracotta",
+    "amber", "cocoa", "graphite", "steel", "arctic", "aurora", "sakura"
+]
+for theme in expected_themes:
+    require((android / f"res/drawable/widget_theme_{theme}.xml").exists(),
+            f"Missing Android theme drawable: {theme}")
+
+java_root = android / "java/id/depokereta/widget"
+store_java = (java_root / "WidgetDataStore.java").read_text(encoding="utf-8")
+config_java = (java_root / "WidgetConfigActivity.java").read_text(encoding="utf-8")
+main_java = (java_root / "MainActivity.java").read_text(encoding="utf-8")
+renderer_java = (java_root / "WidgetRenderer.java").read_text(encoding="utf-8")
+boot_java = (java_root / "WidgetBootReceiver.java").read_text(encoding="utf-8")
+require("downloadAllStations" in store_java and all(x in store_java for x in ('"next"', '"arrival"', '"departure"')),
+        "Android full multi-station offline downloader is missing")
+require("offline_stations" in config_java and "loadCachedStations" in config_java,
+        "Android widget configuration must load station list from local cache")
+require("renderThemeGrid" in main_java and "putString(\"theme\"" in main_java,
+        "Android persistent gradient theme picker is missing")
+require((android / "res/mipmap-xxxhdpi/ic_launcher.png").exists() and (ROOT / "assets/logo/depo-kereta-logo-1024.png").exists(),
+        "Android launcher/app logo is missing")
+require((android / "res/mipmap-anydpi-v26/ic_launcher.xml").exists(), "Android adaptive launcher icon is missing")
+require("WIDGET_CATEGORY_KEYGUARD" in renderer_java and "widget_lock_screen" in renderer_java,
+        "Android lock-screen layout selection is missing")
+require("BOOT_COMPLETED" in boot_java and "schedulePeriodic" in boot_java,
+        "Android boot restore/refresh handler is missing")
+
+# iOS Info.plist and App Group entitlement parity.
+ios = ROOT / "widget-apps/ios"
+plist_paths = (
+    ios / "WidgetExtension/Info.plist",
+    ios / "App/DepoKeretaWidget.entitlements",
+    ios / "WidgetExtension/DepoKeretaWidgetExtension.entitlements",
+)
+for plist in plist_paths:
+    require(plist.exists(), f"Missing iOS plist/entitlement: {plist.relative_to(ROOT)}")
+    if plist.exists():
+        try:
+            with plist.open("rb") as stream:
+                data = plistlib.load(stream)
+            if plist.name.endswith("entitlements"):
+                groups = data.get("com.apple.security.application-groups", [])
+                require("group.id.depokereta.widget" in groups,
+                        f"App Group missing from {plist.relative_to(ROOT)}")
+        except Exception as exc:
+            errors.append(f"Invalid plist: {plist.relative_to(ROOT)}: {exc}")
+
+swift_widget = (ios / "WidgetExtension/DepoKeretaWidget.swift").read_text(encoding="utf-8")
+swift_shared = (ios / "Shared/WidgetSharedStore.swift").read_text(encoding="utf-8")
+swift_app = (ios / "App/DepoKeretaWidgetApp.swift").read_text(encoding="utf-8")
+require(all(x in swift_widget for x in (".accessoryRectangular", ".accessoryCircular", ".accessoryInline")),
+        "iOS Lock Screen accessory families are incomplete")
+require("withFractionalSeconds" in swift_shared and "parseDate" in swift_shared,
+        "iOS ISO-8601 parser must support fractional seconds from the widget API")
+require("decodeIfPresent" in swift_shared,
+        "iOS API decoding must tolerate nullable/missing optional fields")
+require("cachedPayload" in swift_widget and "cachedPayload" in swift_shared,
+        "iOS widget must provide an offline cached-payload path")
+require("downloadAllStations" in swift_shared and "DownloadOfflineStationsIntent" in swift_widget,
+        "iOS extension-side offline multi-station download action is missing")
+require("Button(intent: DownloadOfflineStationsIntent())" in swift_widget,
+        "iOS Home Screen widgets need a visible offline download action")
+require("return UserDefaults.standard" in swift_shared,
+        "iOS extension needs a persistent local fallback when App Group is unavailable")
+require("hasSharedContainer" in swift_app,
+        "iOS companion app must explain whether App Group sharing is active")
+require("diagnostic" in swift_widget and "decodePayloadLenient" in swift_shared,
+        "iOS widget API diagnostics/tolerant decoder are missing")
+require("decodeStationsLenient" in swift_shared and "isTransient" in swift_shared,
+        "iOS station decoding and transient network retry are missing")
+require("diagnosticText(for: error)" in swift_widget,
+        "iOS fallback should explain the likely API/network failure")
+require((ios / "App/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png").exists(),
+        "iOS application icon is missing")
+require((ios / "App/Assets.xcassets/DepoKeretaLogo.imageset/depo-kereta-logo.png").exists(),
+        "iOS companion app logo is missing")
+require("entry.direction" not in swift_widget and "widgetDirection" not in renderer_java,
+        "Direction label should not be rendered in widgets; route only is required")
+tall_layout = (android / "res/layout/widget_tall.xml").read_text(encoding="utf-8")
+require('android:layout_height="match_parent"' not in tall_layout.split('android:id="@+id/widgetCountdownPanel"')[1].split('</LinearLayout>')[0],
+        "Tall countdown panel should not stretch to the full widget height")
+require(len(list((android / "res/drawable").glob("widget_theme_*.xml"))) == 23,
+        "Android must include all 23 gradient themes")
+
+# Build config and API setup.
+require((ROOT / "scripts/configure_widget_api.py").exists(), "Missing widget API configuration script")
+workflow = ROOT / ".github/workflows/build-widgets.yml"
+require(workflow.exists(), "Missing GitHub Actions workflow")
+project = ios / "project.yml"
+require(project.exists(), "Missing XcodeGen project.yml")
+if project.exists():
+    project_text = project.read_text(encoding="utf-8")
+    require("DepoKeretaWidgetExtension" in project_text and "Shared" in project_text,
+            "XcodeGen project must compile shared store into app and widget extension")
+
+if errors:
+    for error in errors:
+        print(f"ERROR: {error}", file=sys.stderr)
+    raise SystemExit(1)
+
+print("Depo Kereta Widget source validation passed.")
+print("Android: responsive Home/optional Keyguard layouts, 23 persistent themes, full multi-station offline cache, boot restore, app logo.")
+print("iOS: Small/Medium/Large + 3 Lock Screen families, route-only display, resilient API decoder/diagnostics, extension-local offline download, app icon.")
