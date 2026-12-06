@@ -82,7 +82,7 @@ if ($LASTEXITCODE -gt 1) {
 }
 
 if ($HasChanges) {
-    git commit -m "Depo Kereta One App v0.6.4: native glass UI refresh"
+    git commit -m "Depo Kereta One App v0.6.4: iOS SwiftUI build fix"
     if ($LASTEXITCODE -ne 0) {
         throw "git commit gagal. Periksa identitas Git atau perubahan yang belum terselesaikan."
     }
@@ -100,5 +100,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ""
-Write-Host "BERHASIL: source Depo Kereta One App v0.6.4 sudah dikirim ke GitHub." -ForegroundColor Green
+Write-Host "BERHASIL: source Depo Kereta One App v0.6.4 iOS build fix sudah dikirim ke GitHub." -ForegroundColor Green
 Write-Host "Berikutnya: GitHub -> Actions -> Build Depo Kereta One App -> Run workflow." -ForegroundColor Green

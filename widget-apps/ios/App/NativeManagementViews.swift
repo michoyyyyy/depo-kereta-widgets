@@ -272,6 +272,9 @@ struct NativeManagementConsoleView: View {
         }
     }
 
+    // ViewBuilder is required because the iOS 26 glass picker and the legacy
+    // material picker are different concrete View types.
+    @ViewBuilder
     private var sectionPicker: some View {
 #if compiler(>=6.2)
         if #available(iOS 26.0, *) {

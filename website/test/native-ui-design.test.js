@@ -27,6 +27,13 @@ test('iOS visual refresh keeps four native tabs and dashboard/station functions'
   assert.doesNotMatch(app, /WKWebView/);
 });
 
+test('iOS Admin/Director section picker uses ViewBuilder for Liquid Glass and fallback branches', () => {
+  const management = read(`${iosRoot}NativeManagementViews.swift`);
+  assert.match(management, /@ViewBuilder\s+private var sectionPicker: some View\s*\{/);
+  assert.match(management, /private var glassSectionPicker: some View/);
+  assert.match(management, /private var fallbackSectionPicker: some View/);
+});
+
 test('iOS management and public forms retain the complete native modules', () => {
   const management = read(`${iosRoot}NativeManagementViews.swift`);
   const support = read(`${iosRoot}NativeSupportReportView.swift`);

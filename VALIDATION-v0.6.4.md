@@ -4,7 +4,7 @@
 This release refreshes the native Android and iOS presentation layer while retaining existing screens, API actions, authentication and role checks, operational modules, widgets, and backend/database contracts. It does not intentionally remove source files or application features.
 
 ## Automated results
-- `cd website && npm run check`: **87 Node.js tests passed, 0 failed**.
+- `cd website && npm run check`: **88 Node.js tests passed, 0 failed** (includes the iOS `@ViewBuilder` compile-regression guard).
 - `scripts/test_configure_widget_api.py`: **2 tests passed, 0 failed**.
 - `python3 scripts/validate_widget_source.py`: **passed**.
 - `swiftc -frontend -parse` over all iOS Swift source files: **passed**.
@@ -35,3 +35,9 @@ The new UI regression suite checks:
 
 ## Important release note
 The source package is ready for repository review and CI execution, but this report does not claim that a signed APK/IPA was generated or that production deployment/device testing has completed.
+
+
+## iOS compile-log hotfix
+- Fixed the Xcode error in `NativeManagementViews.swift` (`sectionPicker` had mismatching `some View` branches) by adding `@ViewBuilder` to the computed property.
+- Added a dedicated Node.js regression test confirming the builder annotation and both picker implementations remain present.
+- Re-ran the source regression suite and Swift parser. A full Xcode build still must be rerun on the macOS GitHub Actions runner.

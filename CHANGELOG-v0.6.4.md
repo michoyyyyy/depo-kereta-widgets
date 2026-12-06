@@ -25,3 +25,8 @@ Penyegaran visual UI native Android dan iOS menjadi lebih modern, cozy, elegan, 
 
 ## Batas validasi
 Tes source dan regresi tidak menggantikan build Xcode/Gradle, uji simulator, atau uji perangkat fisik. Build APK/IPA dan inspeksi tampilan pada perangkat perlu dijalankan melalui GitHub Actions dan perangkat sebenarnya.
+
+## iOS build hotfix
+- Added `@ViewBuilder` to the Admin/Director section picker so the iOS 26 Liquid Glass view and pre-iOS 26 fallback can coexist as conditional SwiftUI content.
+- Added a regression check to the native source validator.
+- Fixed Robocopy `/XF` arguments in `APPLY-TO-GITHUB.ps1` to avoid path-qualified wildcard parameter errors.

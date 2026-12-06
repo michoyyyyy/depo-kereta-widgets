@@ -182,6 +182,8 @@ swift_app = (ios / "App/DepoKeretaWidgetApp.swift").read_text(encoding="utf-8")
 swift_native = (ios / "App/NativeAppViews.swift").read_text(encoding="utf-8")
 swift_management = (ios / "App/NativeManagementAPI.swift").read_text(encoding="utf-8")
 swift_management_views = (ios / "App/NativeManagementViews.swift").read_text(encoding="utf-8")
+require(re.search(r"@ViewBuilder\s+private var sectionPicker: some View", swift_management_views) is not None,
+        "iOS Admin/Director section picker must use ViewBuilder for Liquid Glass and fallback branches")
 require("private func makeScheduleDraft(from row: [String: Any]) -> NativeScheduleDraft?" in swift_management_views,
         "iOS schedule parsing should use a typed helper to avoid Swift expression type-check timeout")
 require("var parsedSchedules: [NativeScheduleDraft] = []" in swift_management_views,

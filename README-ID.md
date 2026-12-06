@@ -148,3 +148,9 @@ API Production harus dapat diakses aplikasi/widget tanpa prompt Vercel Deploymen
 - Tidak mengubah alur submit laporan, validasi, API, tema, widget, maupun navigasi.
 - Menambahkan tes regresi agar file Swift tidak memanggil extension helper yang hanya memiliki akses `private` dari file lain.
 - Android versionCode 23 / versionName 0.6.1; iOS build 23 / marketing version 0.6.1 (rilis dasar).
+
+## Perbaikan build iOS v0.6.4
+- Menambahkan `@ViewBuilder` pada pemilih bagian Admin/Direktur agar cabang Liquid Glass iOS 26 dan fallback material dapat dikompilasi bersama.
+- Menambahkan tes regresi untuk mencegah error `branches have mismatching types some View` kembali muncul.
+- Memperbaiki argumen Robocopy `/XF` pada script pembaruan GitHub agar wildcard file `.env.*` tidak menghasilkan parameter invalid.
+Lihat `IOS-BUILD-FIX.md`.
