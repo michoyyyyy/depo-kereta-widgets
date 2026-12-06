@@ -1,6 +1,7 @@
 import SwiftUI
 import WidgetKit
 
+@main
 struct DepoKeretaWidgetApp: App {
     var body: some Scene {
         WindowGroup {

@@ -124,6 +124,8 @@ require("return UserDefaults.standard" in swift_shared,
         "iOS extension needs a persistent local fallback when App Group is unavailable")
 require("hasSharedContainer" in swift_app,
         "iOS companion app must explain whether App Group sharing is active")
+require(re.search(r"(?m)^\s*@main\s*$\n\s*struct\s+DepoKeretaWidgetApp\s*:\s*App\b", swift_app) is not None,
+        "iOS companion app entry point @main is missing")
 require("diagnostic" in swift_widget and "decodePayloadLenient" in swift_shared,
         "iOS widget API diagnostics/tolerant decoder are missing")
 require("decodeStationsLenient" in swift_shared and "isTransient" in swift_shared,

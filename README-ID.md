@@ -1,4 +1,4 @@
-# Depo Kereta Native Widgets v0.3.4
+# Depo Kereta Native Widgets v0.3.5
 
 Paket sumber lengkap aplikasi pendamping dan widget native **Android + iOS**. Widget membaca jadwal dari endpoint publik Depo Kereta yang sama pada kedua platform.
 
@@ -53,7 +53,7 @@ Cache dan tema bertahan ketika aplikasi ditutup atau HP restart. Data akan hilan
 
 ### A. Masukkan source ke repository GitHub
 1. Ekstrak ZIP ini.
-2. Buka folder `Depo-Kereta-Widgets-v0.3.4` hasil ekstrak.
+2. Buka folder `Depo-Kereta-Widgets-v0.3.5` hasil ekstrak.
 3. Salin **isi folder tersebut** ke root repository GitHub yang digunakan untuk project widget. Pastikan folder `.github`, `scripts`, dan `widget-apps` berada langsung di root repository.
 4. Jika repository sudah memiliki workflow/build file lama, izinkan file dari paket ini menggantikannya agar konfigurasi build dan nama artifact tetap sinkron.
 
