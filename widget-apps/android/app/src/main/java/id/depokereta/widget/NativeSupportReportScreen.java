@@ -101,9 +101,9 @@ public final class NativeSupportReportScreen extends LinearLayout {
         return result;
     }
     private String value(EditText edit) { return edit.getText().toString().trim(); }
-    private LinearLayout panel() { LinearLayout v = new LinearLayout(activity); v.setOrientation(VERTICAL); v.setPadding(dp(14), dp(13), dp(14), dp(13)); v.setBackground(round(0x35101010, 0x55FFFFFF, 20)); return v; }
+    private LinearLayout panel() { LinearLayout v = new LinearLayout(activity); v.setOrientation(VERTICAL); v.setPadding(dp(15), dp(14), dp(15), dp(14)); v.setBackground(round(0x3A252525, 0x68FFFFFF, 22)); v.setElevation(dp(4)); return v; }
     private EditText field(String hint) { EditText v = new EditText(activity); v.setHint(hint); v.setTextSize(12); v.setTextColor(WHITE); v.setHintTextColor(0x99FFFFFF); v.setPadding(dp(12), dp(10), dp(12), dp(10)); v.setBackground(round(0x22101010, 0x44FFFFFF, 13)); return v; }
-    private Button button(String text) { Button b = new Button(activity); b.setText(text); b.setAllCaps(false); b.setTextColor(WHITE); b.setTextSize(12); b.setTypeface(Typeface.DEFAULT, Typeface.BOLD); b.setBackground(round(0x55202020, 0x77FFFFFF, 22)); return b; }
+    private Button button(String text) { Button b = new Button(activity); b.setText(text); b.setAllCaps(false); b.setTextColor(WHITE); b.setTextSize(12); b.setTypeface(Typeface.DEFAULT, Typeface.BOLD); b.setBackground(round(0x4A3A3A3A, 0x82FFFFFF, 22)); b.setElevation(dp(2)); return b; }
     private TextView label(String text, int size, int color, boolean bold) { TextView v = new TextView(activity); v.setText(text); v.setTextSize(size); v.setTextColor(color); if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD); return v; }
     private GradientDrawable round(int fill, int stroke, int radius) { GradientDrawable d = new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(radius)); d.setStroke(dp(1), stroke); return d; }
     private LayoutParams top(int value) { LayoutParams p = new LayoutParams(-1, -2); p.topMargin = dp(value); return p; }

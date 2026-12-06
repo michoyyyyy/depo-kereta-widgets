@@ -62,7 +62,7 @@ struct NativeAppearancePickerView: View {
                                 .font(.system(size: 10, weight: .heavy, design: .monospaced))
                                 .tracking(1.2).foregroundStyle(.white.opacity(0.78)).padding(15)
                         }
-                        .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.18), lineWidth: 1))
+                        .depoGlassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                         .frame(height: 112)
 
                     Text("PRESET BACKGROUND").font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(1.2).foregroundStyle(.white.opacity(0.60))
@@ -85,8 +85,7 @@ struct NativeAppearancePickerView: View {
                                     }
                                 }
                                 .padding(9)
-                                .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.14), lineWidth: 0.8))
+                                .depoInteractiveGlassSurface(in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                             }
                             .buttonStyle(.plain)
                         }
@@ -97,8 +96,7 @@ struct NativeAppearancePickerView: View {
                     } label: {
                         HStack { Image(systemName: "globe"); Text("Gunakan tema global Direktur"); Spacer(); Image(systemName: "arrow.down.circle") }
                             .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                            .padding(12).background(.ultraThinMaterial, in: Capsule())
-                            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.8))
+                            .padding(12).depoInteractiveGlassSurface(in: Capsule())
                     }.buttonStyle(.plain)
 
                     DisclosureGroup("Warna custom", isExpanded: $showCustom) {
@@ -118,15 +116,17 @@ struct NativeAppearancePickerView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .tint(.white)
                     .padding(14)
-                    .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(0.14), lineWidth: 0.8))
+                    .depoGlassSurface(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
                     Text("Pengaturan disimpan di perangkat ini dan dibagikan ke widget melalui App Group apabila tersedia.")
                         .font(.system(size: 10)).foregroundStyle(.white.opacity(0.52))
                 }
                 .padding(18)
             }
-            .background(Color.black.ignoresSafeArea())
+            .background {
+                LinearGradient(colors: [Color(hexString: "#111111"), Color(hexString: "#252525")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
+            }
             .navigationTitle("Tampilan")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

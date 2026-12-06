@@ -50,17 +50,18 @@ struct NativeSupportReportView: View {
                         Button { Task { await submit() } } label: {
                             HStack { if busy { ProgressView().tint(.white) }; Text(submitted ? "Kirim laporan lain" : "Kirim laporan"); Spacer(); Image(systemName: "paperplane.fill") }
                                 .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                                .padding(14).background(.black.opacity(0.18), in: Capsule())
-                                .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 1))
+                                .padding(14).depoInteractiveGlassSurface(in: Capsule())
                         }.buttonStyle(.plain).disabled(busy || title.trimmingCharacters(in: .whitespacesAndNewlines).count < 5 || description.trimmingCharacters(in: .whitespacesAndNewlines).count < 15)
                         Text(resultMessage).font(.system(size: 10)).foregroundStyle(.white.opacity(0.68)).textSelection(.enabled)
                     }
-                    .padding(15).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 22).stroke(.white.opacity(0.22), lineWidth: 1))
+                    .padding(15).depoGlassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 }
                 .padding(18)
             }
-            .background(Color.black.ignoresSafeArea())
+            .background {
+                LinearGradient(colors: [Color(hexString: "#111111"), Color(hexString: "#252525")], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .ignoresSafeArea()
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Tutup") { dismiss() }.foregroundStyle(.white) } }
         }

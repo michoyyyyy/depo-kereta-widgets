@@ -113,7 +113,7 @@ android_gradle = (ROOT / "widget-apps/android/app/build.gradle.kts").read_text(e
 android_settings = (ROOT / "widget-apps/android/settings.gradle.kts").read_text(encoding="utf-8")
 require("eightbitlab.com.blurview.BlurView" in main_java and "eightbitlab.com.blurview.BlurTarget" in main_java,
         "Android native navigation must use a real blur view/target, not only a translucent solid fill")
-require(main_java.count("setupWith(appBlurTarget") >= 3 and "setBlurRadius(26f)" in main_java and "setBlurRadius(34f)" in main_java and "setOverlayColor(0x54101010)" in main_java,
+require(main_java.count("setupWith(appBlurTarget") >= 3 and "setBlurRadius(30f)" in main_java and "setBlurRadius(36f)" in main_java and "setOverlayColor(0x48101010)" in main_java,
         "Android active navigation lens must blur live content independently from the outer glass bar")
 require("showBackgroundSettings()" in main_java and "BACKGROUND_PRESETS" in main_java and "app_background_start" in main_java,
         "Android native background picker/presets/custom HEX controls are missing")
@@ -121,13 +121,13 @@ require("getNativeAppTheme" in main_java and "app_background_custom" in main_jav
         "Android native app must apply global theme by default and preserve personal overrides")
 require("private BlurView navLens" in main_java and "navLens = new BlurView(this)" in main_java,
         "Android selected navigation lens must blur the live screen rather than use a solid tab fill")
-require("new int[]{0x6A3A3A3A, 0x58303030, 0x6A242424}" in main_java and "new int[]{0x70202020, 0x64171717, 0x76202020}" in main_java,
-        "Android bottom navigation must use a neutral smoky glass shell and a darker selected capsule like the supplied reference")
-require("new FrameLayout.LayoutParams(-1, dp(88), Gravity.BOTTOM)" in main_java and "setBlurRadius(26f)" in main_java,
-        "Android reference-style pill must be taller and blur live content beneath the bar")
+require("new int[]{0x70474747, 0x5B303030, 0x70202020}" in main_java and "new int[]{0x78404040, 0x681F1F1F, 0x78262626}" in main_java,
+        "Android bottom navigation must use the updated neutral smoky-glass shell and selected lens")
+require("new FrameLayout.LayoutParams(-1, dp(84), Gravity.BOTTOM)" in main_java and "setBlurRadius(30f)" in main_java,
+        "Android floating pill must retain live blur with the updated ergonomic height")
 require("com.github.Dimezis:BlurView:version-3.2.0" in android_gradle and "https://jitpack.io" in android_settings,
         "Android BlurView dependency/repository is missing")
-require('versionName = "0.6.1"' in android_gradle and 'versionCode = 23' in android_gradle,
+require('versionName = "0.6.4"' in android_gradle and 'versionCode = 26' in android_gradle,
         "Android app version must match the native operations-center release")
 require("NativeManagementScreen.this.stationId = NativeManagementScreen.this.stationIds[position];" in management_java,
         "Android station picker must update the enclosing screen field, not capture the constructor parameter")
@@ -240,8 +240,8 @@ if (ios / "App/NativeAppearancePickerView.swift").exists():
             "iOS native background picker must include both custom gradient color controls")
     require("NativeBackgroundPreset.all" in appearance and "#080808" in appearance,
             "iOS native background picker must include the neutral default and preset gradients")
-require('MARKETING_VERSION: "0.6.1"' in (ios / "project.yml").read_text(encoding="utf-8"),
-        "iOS marketing version must match v0.6.1")
+require('MARKETING_VERSION: "0.6.4"' in (ios / "project.yml").read_text(encoding="utf-8"),
+        "iOS marketing version must match v0.6.4")
 require(".ultraThinMaterial" in swift_native,
         "iOS versions before iOS 26 must have a native material fallback for the glass navbar")
 require("TimelineView(.periodic(from: .now, by: 1))" in swift_native and "scheduleCard(at: clock.date)" in swift_native,
@@ -273,6 +273,32 @@ require('android:layout_height="match_parent"' not in tall_layout.split('android
 require(len(list((android / "res/drawable").glob("widget_theme_*.xml"))) == 23,
         "Android must include all 23 gradient themes")
 
+# Native UI polish regression checks: preserve feature surfaces while applying glass styling.
+ui_style = ios / "App/NativeGlassStyle.swift"
+require(ui_style.exists(), "Shared native Liquid Glass style helper is missing")
+if ui_style.exists():
+    glass_style_text = ui_style.read_text(encoding="utf-8")
+    require(".glassEffect(.regular, in: shape)" in glass_style_text and ".ultraThinMaterial" in glass_style_text,
+            "iOS shared glass surfaces must use native iOS 26 Liquid Glass with pre-iOS 26 material fallback")
+    require(".glassEffect(.regular.interactive(), in: shape)" in glass_style_text,
+            "iOS interactive controls must use interactive Liquid Glass when available")
+require("depoGlassSurface" in swift_native and "depoInteractiveGlassSurface" in swift_native,
+        "iOS dashboard/station UI must use the shared native glass design system")
+require(all(action in swift_native for action in ("NativeDashboardView", "NativeStationsView", "NativeManagementConsoleView", "NativeRecruitmentApplicantView", "NativeSupportReportView")),
+        "iOS redesign must retain Dashboard, Stations, Admin/Director, Recruitment and support screens")
+require("glassEffect" in (ios / "App/NativeManagementViews.swift").read_text(encoding="utf-8") and "availableSections" in swift_management_views,
+        "iOS Admin/Director section navigation must retain its horizontal glass controls")
+require("ambientGlow" in main_java and "BlurTarget" in main_java and "BlurView" in main_java,
+        "Android native app must retain live blur and ambient glass styling")
+require("new NativeManagementScreen" in main_java and "new NativeRecruitmentScreen" in main_java and "new NativeSupportReportScreen" in main_java,
+        "Android redesign must retain native management, recruitment and support screens")
+require(all(action in management_java for action in ("renderRecruitment", "renderDirectorStations", "renderOngoingUpdate", "renderGlobalControls", "renderSupportReports", "renderAuditLogs", "renderSystemCenter")),
+        "Android Director management modules must remain present after the visual redesign")
+require("versionName = \"0.6.4\"" in android_gradle and "versionCode = 26" in android_gradle,
+        "Android native UI build metadata must match v0.6.4 / 26")
+require('MARKETING_VERSION: "0.6.4"' in (ios / "project.yml").read_text(encoding="utf-8") and 'CURRENT_PROJECT_VERSION: "26"' in (ios / "project.yml").read_text(encoding="utf-8"),
+        "iOS native UI build metadata must match v0.6.4 / 26")
+
 # Native Operations Center API, migration and client entry points.
 api_source = (ROOT / "website/api/supabase.js").read_text(encoding="utf-8")
 operations_migration = ROOT / "website/supabase-operations-center-migration.sql"
@@ -288,6 +314,22 @@ if operations_migration.exists():
 
 # Build config and API setup.
 require((ROOT / "scripts/configure_widget_api.py").exists(), "Missing widget API configuration script")
+config_script = (ROOT / "scripts/configure_widget_api.py").read_text(encoding="utf-8")
+android_admin_api = (java_root / "NativeAdminApi.java").read_text(encoding="utf-8")
+ios_admin_api = (ios / "App/NativeManagementAPI.swift").read_text(encoding="utf-8")
+shared_website_match = re.search(r'static let websiteURL = "(https://[^"]+)"', swift_shared)
+android_admin_match = re.search(r'private static final String API_BASE = "(https://[^"]+)/api";', android_admin_api)
+ios_admin_match = re.search(r'static let baseURL = URL\(string: "(https://[^"]+)/api"\)!', ios_admin_api)
+require("NativeManagementAPI.swift" in config_script and "NativeAdminApi.java" in config_script,
+        "Native API host configurator must update Android and iOS management endpoints")
+require(shared_website_match is not None and android_admin_match is not None and ios_admin_match is not None,
+        "Native API base URLs must be explicitly configured")
+if shared_website_match and android_admin_match and ios_admin_match:
+    expected_host = shared_website_match.group(1).rstrip("/")
+    require(android_admin_match.group(1).rstrip("/") == expected_host and ios_admin_match.group(1).rstrip("/") == expected_host,
+            "Widget and native Admin/Director APIs must use the same production host")
+require("def verify(" in config_script and "--check" in config_script,
+        "Native API host configurator must provide a read-only verification mode")
 workflow = ROOT / ".github/workflows/build-one-app.yml"
 require(workflow.exists(), "Missing GitHub Actions workflow")
 project = ios / "project.yml"

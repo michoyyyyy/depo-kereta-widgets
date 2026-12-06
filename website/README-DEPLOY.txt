@@ -13,6 +13,13 @@ WAJIB SEBELUM DEPLOY API BARU
 4. Jangan deploy API baru sebelum migration berhasil. Penyimpanan jadwal versi baru
    menggunakan RPC tersebut agar perubahan metadata dan jadwal berjalan atomik.
 
+WAJIB SEBELUM RECRUITMENT DIBUKA
+- Jalankan supabase-recruitment-migration.sql satu kali pada Supabase SQL Editor.
+- Pastikan tabel recruitment_settings, recruitment_applications, dan recruitment_email_logs tersedia.
+- Pastikan indeks unik email_normalized, phone_normalized, dan public_token_hash tersedia.
+- Tambahkan RESEND_API_KEY, RECRUITMENT_FROM_EMAIL, dan PUBLIC_APP_URL pada Vercel Production. Alamat pengirim harus terverifikasi di Resend.
+- Status lamaran publik menggunakan token acak; database hanya menyimpan SHA-256 hash token.
+
 VERCEL ENVIRONMENT VARIABLES
 - SUPABASE_URL
 - SUPABASE_SECRET_KEY (Supabase Secret Key dengan prefix sb_secret_)
@@ -77,7 +84,7 @@ WEB PUSH NOTIFICATION
 
 SYSTEM MONITORING
 - /status.html adalah halaman status publik dengan informasi yang disanitasi.
-- /monitoring.html memerlukan login Admin Zero atau Master; token hanya ada di memori halaman.
+- /monitoring.html memerlukan login Direktur atau Master; token hanya ada di memori halaman.
 - Notifikasi yang dipicu perubahan jadwal/banner/maintenance dimasukkan ke push outbox agar request admin tidak menunggu pengiriman ke semua perangkat. Worker mengambil antrean dan retry dengan backoff.
 - Status Discord/Firebase tidak diklaim dari Vercel; periksa sisi bot melalui `/system health`.
 

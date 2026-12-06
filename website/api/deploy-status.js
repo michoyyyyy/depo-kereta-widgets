@@ -38,7 +38,7 @@ function verifyAdminSession(req) {
     throw Object.assign(new Error("Sesi admin kedaluwarsa."), { statusCode: 401 });
   }
   if (!["zero", "master"].includes(session.role)) {
-    throw Object.assign(new Error("Hanya Admin atau Admin Zero yang dapat memeriksa deployment."), { statusCode: 403 });
+    throw Object.assign(new Error("Hanya Admin atau Direktur yang dapat memeriksa deployment."), { statusCode: 403 });
   }
   return session;
 }

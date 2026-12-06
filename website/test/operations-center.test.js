@@ -111,3 +111,37 @@ test("public native theme endpoint returns only the safe theme value without a l
   assert.equal(body.configured, true);
   assert.equal(JSON.stringify(body).includes("sb_secret"), false);
 });
+
+
+test("Recruitment migration provisions application, settings and email tables with duplicate protection", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const sql = fs.readFileSync(path.join(__dirname, "../supabase-recruitment-migration.sql"), "utf8");
+  for (const table of ["recruitment_settings", "recruitment_applications", "recruitment_email_logs"]) {
+    assert.match(sql, new RegExp("create table if not exists public\\." + table));
+    assert.match(sql, new RegExp("alter table public\\." + table + " enable row level security"));
+  }
+  assert.match(sql, /recruitment_email_normalized_unique_idx/);
+  assert.match(sql, /recruitment_phone_normalized_unique_idx/);
+  assert.match(sql, /recruitment_public_token_hash_unique_idx/);
+  assert.match(sql, /revoke all on public\.recruitment_applications from anon, authenticated/);
+  assert.match(sql, /grant select, insert, update, delete on public\.recruitment_applications to service_role/);
+});
+
+
+test("Recruitment validates required reason and WhatsApp channel link conditionally", () => {
+  const validate = require("../api/supabase").__test.validateRecruitmentApplication;
+  const base = {
+    fullName: "Pelamar Depo",
+    phone: "081234567890",
+    email: "pelamar@example.com",
+    reason: "Saya ingin bergabung dan membantu operasional Depo Kereta."
+  };
+  const clean = validate(base);
+  assert.equal(clean.phone, "+6281234567890");
+  assert.equal(clean.experience, "");
+  assert.throws(() => validate({ ...base, reason: "Singkat" }), /Alasan bergabung wajib diisi/);
+  assert.throws(() => validate({ ...base, channelExperience: "Pernah mengelola saluran" }), /Link saluran WhatsApp wajib diisi/);
+  assert.throws(() => validate({ ...base, channelExperience: "Pernah mengelola saluran", channelUrl: "https://example.com" }), /tautan saluran WhatsApp yang valid/);
+  assert.equal(validate({ ...base, channelExperience: "Pernah mengelola saluran", channelUrl: "https://whatsapp.com/channel/abc123" }).channelUrl, "https://whatsapp.com/channel/abc123");
+});

@@ -24,10 +24,10 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Depo Kereta
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        CURRENT_PROJECT_VERSION: "23"
-        MARKETING_VERSION: "0.6.1"
-        INFOPLIST_KEY_CFBundleVersion: "23"
-        INFOPLIST_KEY_CFBundleShortVersionString: "0.6.1"
+        CURRENT_PROJECT_VERSION: "26"
+        MARKETING_VERSION: "0.6.4"
+        INFOPLIST_KEY_CFBundleVersion: "26"
+        INFOPLIST_KEY_CFBundleShortVersionString: "0.6.4"
         CODE_SIGN_ENTITLEMENTS: App/DepoKeretaWidget.entitlements
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
   DepoKeretaWidgetExtension:
@@ -46,9 +46,9 @@ targets:
         INFOPLIST_FILE: WidgetExtension/Info.plist
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
-        CURRENT_PROJECT_VERSION: "23"
-        MARKETING_VERSION: "0.6.1"
-        INFOPLIST_KEY_CFBundleVersion: "23"
-        INFOPLIST_KEY_CFBundleShortVersionString: "0.6.1"
+        CURRENT_PROJECT_VERSION: "26"
+        MARKETING_VERSION: "0.6.4"
+        INFOPLIST_KEY_CFBundleVersion: "26"
+        INFOPLIST_KEY_CFBundleShortVersionString: "0.6.4"
         CODE_SIGN_ENTITLEMENTS: WidgetExtension/DepoKeretaWidgetExtension.entitlements
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"

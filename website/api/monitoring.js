@@ -25,7 +25,7 @@ function verifyAdmin(req) {
   try { session = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")); }
   catch (_) { throw Object.assign(new Error("Sesi admin rusak."), { statusCode: 401 }); }
   if (!session.exp || session.exp < Math.floor(Date.now() / 1000)) throw Object.assign(new Error("Sesi admin kedaluwarsa."), { statusCode: 401 });
-  if (!["zero", "master"].includes(session.role)) throw Object.assign(new Error("Monitoring hanya dapat dibuka Admin atau Admin Zero."), { statusCode: 403 });
+  if (!["zero", "master"].includes(session.role)) throw Object.assign(new Error("Monitoring hanya dapat dibuka Admin atau Direktur."), { statusCode: 403 });
   return session;
 }
 

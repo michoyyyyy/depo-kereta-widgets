@@ -6,7 +6,7 @@
   "scripts": {
     "sync:api": "node scripts/sync-embedded-api.js",
     "test": "node --test",
-    "check": "node --check api/widget.js && node --check api/supabase.js && node --check api/analytics.js && node --check api/deploy.js && node --check api/deploy-status.js && node --check api/health.js && node --check api/push.js && node --check api/push-worker.js && node --check api/monitoring.js && node --check api/_lib/push-service.js && node --check api/locotrack.js && node --check api/locotrack-discord.js && node --check api/locotrack-logger.js && node --check sw.js && node --check scripts/sync-embedded-api.js && node --test",
+    "check": "node --check api/widget.js && node --check api/supabase.js && node --check api/analytics.js && node --check api/deploy.js && node --check api/deploy-status.js && node --check api/health.js && node --check api/push.js && node --check api/push-worker.js && node --check api/monitoring.js && node --check api/_lib/push-service.js && node --check api/locotrack.js && node --check api/locotrack-discord.js && node --check api/locotrack-logger.js && node --check sw.js && node --check scripts/sync-embedded-api.js && node --test && python3 ../scripts/test_configure_widget_api.py",
     "backup": "node scripts/backup-supabase.js",
     "verify:backup": "node scripts/verify-backup.js",
     "restore": "node scripts/restore-supabase.js"

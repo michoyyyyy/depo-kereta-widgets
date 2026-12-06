@@ -300,7 +300,7 @@ function authorizeStation(session, stationId) {
 
 function authorizeGlobal(session) {
   if (!['zero', 'master'].includes(session.role)) {
-    const error = new Error('Aksi ini hanya dapat dilakukan Admin atau Admin Zero.');
+    const error = new Error('Aksi ini hanya dapat dilakukan Admin atau Direktur.');
     error.statusCode = 403;
     throw error;
   }
@@ -477,7 +477,7 @@ const RECRUITMENT_MAX_ATTEMPTS_PER_IP = 5;
 
 function authorizeRecruitmentZero(session) {
   if (!session || session.role !== 'zero') {
-    const error = new Error('Fitur Recruitment hanya dapat dikelola oleh Admin Zero.');
+    const error = new Error('Fitur Recruitment hanya dapat dikelola oleh Direktur.');
     error.statusCode = 403;
     throw error;
   }
@@ -691,7 +691,7 @@ async function submitRecruitmentApplication(req, body) {
   const settings = await getRecruitmentSettings();
   const publicSettings = publicRecruitmentSettings(settings);
   if (!publicSettings.enabled || !publicSettings.isOpen) {
-    const error = new Error(publicSettings.enabled ? 'Pendaftaran belum dibuka. Silakan tunggu countdown selesai.' : 'Recruitment sedang ditutup oleh Admin Zero.');
+    const error = new Error(publicSettings.enabled ? 'Pendaftaran belum dibuka. Silakan tunggu countdown selesai.' : 'Recruitment sedang ditutup oleh Direktur.');
     error.statusCode = 403;
     throw error;
   }
@@ -729,7 +729,7 @@ async function submitRecruitmentApplication(req, body) {
     throw error;
   }
   const application = Array.isArray(inserted) ? inserted[0] : inserted;
-  if (!application || !application.id) throw new Error('Lamaran tersimpan tetapi server tidak menerima ID pendaftaran. Hubungi Admin Zero.');
+  if (!application || !application.id) throw new Error('Lamaran tersimpan tetapi server tidak menerima ID pendaftaran. Hubungi Direktur.');
   const emailResult = await sendRecruitmentEmail(req, application, 'application_received', publicToken);
   return {
     submitted: true,
@@ -807,7 +807,7 @@ module.exports = async function handler(req, res) {
         const valid = account ? await verifyPassword(password, account.password_hash) : false;
         if (!valid) {
           recordFailedLogin(req);
-          const error = new Error('Password admin stasiun salah. Periksa password atau hubungi Admin Zero.');
+          const error = new Error('Password admin stasiun salah. Periksa password atau hubungi Direktur.');
           error.statusCode = 401;
           throw error;
         }
@@ -1002,6 +1002,7 @@ module.exports = async function handler(req, res) {
       if (!Array.isArray(deletedRows) || !deletedRows.length) {
         const error = new Error('Lamaran tidak ditemukan atau sudah dihapus.'); error.statusCode = 404; throw error;
       }
+      await writeAuditLog(session, 'delete_recruitment_application', 'recruitment_application', applicationId, {});
       return json(res, 200, {
         deleted: true,
         applicationId,
@@ -1012,6 +1013,7 @@ module.exports = async function handler(req, res) {
       authorizeRecruitmentZero(session);
       const applicationId = String(body.applicationId || '');
       const result = await sendRecruitmentEmailById(req, applicationId, 'decision');
+      await writeAuditLog(session, 'resend_recruitment_decision_email', 'recruitment_application', applicationId, { sent: result.sent });
       return json(res, 200, { sent: result.sent, error: result.error, message: result.sent ? 'Email keputusan berhasil dikirim ulang.' : 'Email belum terkirim: ' + result.error });
     }
     if (action === 'migrate') {
@@ -1177,5 +1179,6 @@ module.exports.__test = {
   getNativeAppTheme,
   normalizeNativeAppTheme,
   writeAuditLog,
-  enforceSupportReportLimit
+  enforceSupportReportLimit,
+  validateRecruitmentApplication
 };

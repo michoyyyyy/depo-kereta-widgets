@@ -97,6 +97,18 @@ public class MainActivity extends Activity {
         // sibling, so the navigation glass blurs the moving screen behind it.
         root = new FrameLayout(this);
         root.setBackground(neutralBackground());
+        // Very soft neutral light blooms sit behind the app content so translucent
+        // surfaces feel layered and warm without adding a blue/purple accent.
+        View upperGlow = ambientGlow(0x18FFFFFF, 0x00FFFFFF);
+        FrameLayout.LayoutParams upperGlowParams = new FrameLayout.LayoutParams(dp(330), dp(330), Gravity.TOP | Gravity.RIGHT);
+        upperGlowParams.topMargin = -dp(105);
+        upperGlowParams.rightMargin = -dp(110);
+        root.addView(upperGlow, upperGlowParams);
+        View lowerGlow = ambientGlow(0x0CFFFFFF, 0x00FFFFFF);
+        FrameLayout.LayoutParams lowerGlowParams = new FrameLayout.LayoutParams(dp(290), dp(290), Gravity.BOTTOM | Gravity.LEFT);
+        lowerGlowParams.bottomMargin = dp(115);
+        lowerGlowParams.leftMargin = -dp(135);
+        root.addView(lowerGlow, lowerGlowParams);
 
         appBlurTarget = new BlurTarget(this);
         LinearLayout base = new LinearLayout(this);
@@ -106,13 +118,27 @@ public class MainActivity extends Activity {
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(2), dp(8), dp(2), dp(12));
-        TextView brand = text("DEPO KERETA", 17, TEXT, true);
-        brand.setLetterSpacing(.09f);
-        top.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        TextView version = text("ONE APP · NATIVE 0.6.1", 9, 0xCCFFFFFF, true);
-        version.setPadding(dp(10), 0, dp(10), 0);
-        top.addView(version);
+        top.setPadding(dp(10), dp(8), dp(8), dp(8));
+        top.setBackground(roundBackground(0x1EFFFFFF, 0x3DFFFFFF, 23));
+        top.setElevation(dp(5));
+        ImageView brandMark = new ImageView(this);
+        brandMark.setImageResource(R.mipmap.ic_launcher);
+        brandMark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        brandMark.setBackground(roundBackground(0x33202020, 0x66FFFFFF, 13));
+        brandMark.setClipToOutline(true);
+        LinearLayout.LayoutParams brandMarkParams = new LinearLayout.LayoutParams(dp(38), dp(38));
+        brandMarkParams.rightMargin = dp(10);
+        top.addView(brandMark, brandMarkParams);
+        LinearLayout brandInfo = new LinearLayout(this);
+        brandInfo.setOrientation(LinearLayout.VERTICAL);
+        brandInfo.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand = text("DEPO KERETA", 15, TEXT, true);
+        brand.setLetterSpacing(.075f);
+        brandInfo.addView(brand);
+        TextView version = text("ONE APP · NATIVE 0.6.4", 8, 0xBFFFFFFF, true);
+        version.setLetterSpacing(.06f);
+        brandInfo.addView(version);
+        top.addView(brandInfo, new LinearLayout.LayoutParams(0, dp(42), 1f));
         ImageView appearanceButton = new ImageView(this);
         appearanceButton.setImageResource(R.drawable.ic_nav_appearance);
         appearanceButton.setColorFilter(Color.WHITE);
@@ -140,7 +166,7 @@ public class MainActivity extends Activity {
         root.addView(appBlurTarget, new FrameLayout.LayoutParams(-1, -1));
 
         navBar = buildNavBar();
-        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(-1, dp(88), Gravity.BOTTOM);
+        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(-1, dp(84), Gravity.BOTTOM);
         navParams.setMargins(dp(14), 0, dp(14), dp(10));
         root.addView(navBar, navParams);
         setContentView(root);
@@ -153,16 +179,16 @@ public class MainActivity extends Activity {
         // live screen behind it. A darker inset glass lens marks the selected tab.
         // Keep the tint neutral charcoal so custom app backgrounds remain visible.
         GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x6A3A3A3A, 0x58303030, 0x6A242424});
+            new int[]{0x70474747, 0x5B303030, 0x70202020});
         glass.setCornerRadius(dp(46));
         glass.setStroke(dp(1), 0x72FFFFFF);
         bar.setBackground(glass);
         bar.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         bar.setClipToOutline(true);
-        bar.setupWith(appBlurTarget, 0.92f, true)
+        bar.setupWith(appBlurTarget, 0.90f, true)
             .setFrameClearDrawable(root.getBackground())
-            .setBlurRadius(26f)
-            .setOverlayColor(0x48101010);
+            .setBlurRadius(30f)
+            .setOverlayColor(0x3F101010);
         bar.setElevation(dp(22));
 
         // The selected capsule is another live blur surface. Unlike the previous
@@ -170,7 +196,7 @@ public class MainActivity extends Activity {
         // It stretches under the finger and settles with a soft spring on release.
         navLens = new BlurView(this);
         GradientDrawable lens = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x70202020, 0x64171717, 0x76202020});
+            new int[]{0x78404040, 0x681F1F1F, 0x78262626});
         lens.setCornerRadius(dp(40));
         lens.setStroke(dp(1), 0x86FFFFFF);
         navLens.setBackground(lens);
@@ -178,9 +204,9 @@ public class MainActivity extends Activity {
         navLens.setClipToOutline(true);
         navLens.setupWith(appBlurTarget, 0.98f, true)
             .setFrameClearDrawable(root.getBackground())
-            .setBlurRadius(34f)
-            .setOverlayColor(0x54101010);
-        navLens.setElevation(dp(3));
+            .setBlurRadius(36f)
+            .setOverlayColor(0x48101010);
+        navLens.setElevation(dp(5));
         FrameLayout.LayoutParams lensParams = new FrameLayout.LayoutParams(0, -1, Gravity.TOP|Gravity.LEFT);
         lensParams.setMargins(dp(6), dp(6), 0, dp(6));
         bar.addView(navLens, lensParams);
@@ -299,8 +325,8 @@ public class MainActivity extends Activity {
         glyph.setImageResource(iconResource);
         glyph.setColorFilter(active ? Color.WHITE : 0xCCFFFFFF);
         glyph.setContentDescription(null);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(25), dp(25));
-        iconParams.bottomMargin = dp(3);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(23), dp(23));
+        iconParams.bottomMargin = dp(4);
         TextView caption = text(label, 11, active ? Color.WHITE : 0xD6FFFFFF, active);
         caption.setGravity(Gravity.CENTER);
         caption.setLetterSpacing(.015f);
@@ -603,7 +629,7 @@ public class MainActivity extends Activity {
         });
         page.addView(card, marginTop(18));
         if (!director) page.addView(infoCard("Admin Stasiun hanya dapat mengelola stasiunnya sendiri. Admin Master memiliki akses pengelolaan global sesuai izin server."), marginTop(12));
-        else page.addView(infoCard("Akses Direktur memakai role zero dan diverifikasi oleh server. Password tidak ditanam di APK."), marginTop(12));
+        else page.addView(infoCard("Akses Direktur diverifikasi oleh server. Password tidak ditanam di APK."), marginTop(12));
     }
 
     private boolean exactAlarmAllowed() {
@@ -724,8 +750,8 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private LinearLayout pageColumn() { LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(2),dp(8),dp(2),dp(22)); return box; }
-    private LinearLayout glassCard() { LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackground(roundBackground(0x35101010,0x55FFFFFF,24)); box.setElevation(dp(2)); return box; }
+    private LinearLayout pageColumn() { LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(2),dp(10),dp(2),dp(26)); return box; }
+    private LinearLayout glassCard() { LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackground(roundBackground(0x3A252525,0x68FFFFFF,24)); box.setElevation(dp(5)); return box; }
     private TextView infoCard(String value) { TextView text=text(value,11,MUTED,false); text.setPadding(dp(14),dp(13),dp(14),dp(13)); text.setBackground(roundBackground(0x22101010,0x44FFFFFF,18)); return text; }
     private TextView sectionLabel(String value) { TextView t=text(value,10,0xDDFFFFFF,true); t.setLetterSpacing(.10f); return t; }
     private TextView text(String value,int size,int color,boolean bold) { TextView t=new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); t.setGravity(Gravity.CENTER_VERTICAL); return t; }
@@ -734,7 +760,30 @@ public class MainActivity extends Activity {
     private Button ghostButton(String label) { Button b=new Button(this); b.setText(label); b.setTextColor(0xFFFFFFFF); b.setAllCaps(false); b.setBackground(roundBackground(0x22101010,0x44FFFFFF,14)); return b; }
     private void styleInput(EditText input) { input.setTextColor(TEXT); input.setHintTextColor(0xFFB8B8B8); input.setPadding(dp(13),dp(10),dp(13),dp(10)); input.setBackground(roundBackground(0x22101010,0x55FFFFFF,14)); }
     private LinearLayout.LayoutParams marginTop(int top) { LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(top); return p; }
-    private GradientDrawable roundBackground(int fill,int stroke,int radius) { GradientDrawable d=new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(radius)); d.setStroke(dp(1),stroke); return d; }
+    private GradientDrawable roundBackground(int fill,int stroke,int radius) {
+        int top = liftColor(fill, 0.075f);
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{top, fill});
+        d.setDither(true);
+        d.setCornerRadius(dp(radius));
+        d.setStroke(dp(1), stroke);
+        return d;
+    }
+    private int liftColor(int color, float amount) {
+        int add = Math.round(255f * amount);
+        return Color.argb(Color.alpha(color), Math.min(255, Color.red(color) + add),
+            Math.min(255, Color.green(color) + add), Math.min(255, Color.blue(color) + add));
+    }
+    private View ambientGlow(int centerColor, int edgeColor) {
+        View glow = new View(this);
+        GradientDrawable drawable = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{centerColor, edgeColor});
+        drawable.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        drawable.setGradientRadius(dp(210));
+        drawable.setDither(true);
+        glow.setBackground(drawable);
+        glow.setClickable(false);
+        glow.setFocusable(false);
+        return glow;
+    }
     private GradientDrawable neutralBackground() {
         android.content.SharedPreferences prefs = WidgetDataStore.prefs(this);
         int start = safeColor(prefs.getString("app_background_start", "#080808"), 0xFF080808);
@@ -793,11 +842,11 @@ public class MainActivity extends Activity {
         root.setBackground(neutralBackground());
         if (navGlassBar != null) {
             navGlassBar.setupWith(appBlurTarget, 0.8f, true)
-                .setFrameClearDrawable(root.getBackground()).setBlurRadius(26f).setOverlayColor(0x48101010);
+                .setFrameClearDrawable(root.getBackground()).setBlurRadius(30f).setOverlayColor(0x3F101010);
         }
         if (navLens != null) {
             navLens.setupWith(appBlurTarget, 0.96f, true)
-                .setFrameClearDrawable(root.getBackground()).setBlurRadius(34f).setOverlayColor(0x54101010);
+                .setFrameClearDrawable(root.getBackground()).setBlurRadius(36f).setOverlayColor(0x48101010);
         }
         if (navBar != null) navBar.invalidate();
     }

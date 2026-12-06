@@ -168,12 +168,12 @@ public final class NativeRecruitmentScreen extends ScrollView {
 
     private JSONObject obj(Object... pairs){JSONObject o=new JSONObject();try{for(int i=0;i+1<pairs.length;i+=2)o.put(String.valueOf(pairs[i]),pairs[i+1]);}catch(Exception ignored){}return o;}
     private String value(EditText e){return e.getText().toString().trim();}
-    private LinearLayout panel(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(14),dp(13),dp(14),dp(13));l.setBackground(round(0x35101010,0x55FFFFFF,20));return l;}
+    private LinearLayout panel(){LinearLayout l=new LinearLayout(activity);l.setOrientation(LinearLayout.VERTICAL);l.setPadding(dp(15),dp(14),dp(15),dp(14));l.setBackground(round(0x3A252525,0x68FFFFFF,22));l.setElevation(dp(4));return l;}
     private EditText field(String hint){EditText e=new EditText(activity);e.setHint(hint);e.setTextSize(12);e.setTextColor(WHITE);e.setHintTextColor(0x99FFFFFF);e.setPadding(dp(12),dp(10),dp(12),dp(10));e.setBackground(round(0x22101010,0x44FFFFFF,13));return e;}
-    private Button button(String title){Button b=new Button(activity);b.setText(title);b.setAllCaps(false);b.setTextColor(WHITE);b.setTextSize(11);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setBackground(round(0x55202020,0x77FFFFFF,22));return b;}
+    private Button button(String title){Button b=new Button(activity);b.setText(title);b.setAllCaps(false);b.setTextColor(WHITE);b.setTextSize(11);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setBackground(round(0x4A3A3A3A,0x82FFFFFF,22));b.setElevation(dp(2));return b;}
     private TextView label(String value,int size,int color,boolean bold){TextView t=new TextView(activity);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private LinearLayout.LayoutParams top(int margin){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(margin);return p;}
-    private GradientDrawable round(int fill,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
+    private GradientDrawable round(int fill,int stroke,int radius){int lifted=Color.argb(Color.alpha(fill),Math.min(255,Color.red(fill)+16),Math.min(255,Color.green(fill)+16),Math.min(255,Color.blue(fill)+16));GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{lifted,fill});d.setDither(true);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
     private int dp(int value){return Math.round(value*activity.getResources().getDisplayMetrics().density);}
     @Override protected void onDetachedFromWindow() { super.onDetachedFromWindow(); mainHandler.removeCallbacksAndMessages(null); io.shutdownNow(); }
     private static final int WHITE=0xFFF7F7F7,MUTED=0xBFFFFFFF;

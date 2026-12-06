@@ -844,3 +844,31 @@ test("push client auto-resubscribes previously granted devices and requests perm
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /"\.\/push-client\.js"/);
 });
+
+
+test("mobile website keeps Welcome scrollable, countdown visible and station cards in one column", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(html, /welcome-screen/);
+  assert.match(html, /welcome-scroll-cue/);
+  assert.match(html, /\.station-cards-grid\{grid-template-columns:minmax\(0,1fr\)!important/);
+  assert.match(html, /\.gapeka-cd-grid\{width:100%;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  assert.match(html, /Favorit selalu berada di kelompok paling atas/);
+  assert.match(html, /Stasiun non-favorit diurutkan alfabetis/);
+  assert.doesNotMatch(html, /Berhenti\s+\d{2}:\d{2}\s*\/\s*\d{2}:\d{2}/);
+  assert.match(html, /nextObj\.stage === "DEPARTURE"[\s\S]{0,100}Berangkat/);
+  assert.match(html, /Datang \${train\.datang} WIB/);
+});
+
+test("public-facing Director labels no longer expose legacy Zero or Owner wording", () => {
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(html, />Direktur — Kontrol Global Semua Stasiun</);
+  assert.match(html, />Keluar Direktur</);
+  assert.match(html, />Simpan Password Direktur</);
+  assert.match(html, /LOCOTRACK • AKSES KHUSUS DIREKTUR/);
+  const monitoring = fs.readFileSync(path.join(root, "monitoring.html"), "utf8");
+  assert.match(monitoring, /DIREKTUR &amp; MASTER · SYSTEM DIAGNOSTICS/);
+  assert.doesNotMatch(monitoring, /ADMIN ZERO · SYSTEM DIAGNOSTICS/);
+  assert.doesNotMatch(html, />(?:ZERO|Kunci Zero|Simpan Password Zero)</);
+  assert.doesNotMatch(html, /LOCOTRACK • AKSES HANYA UNTUK OWNER/);
+  assert.doesNotMatch(html, /ADMIN ZERO · SYSTEM DIAGNOSTICS/);
+});

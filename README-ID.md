@@ -1,6 +1,10 @@
-# Depo Kereta One App — Native Standalone · v0.6.1
+# Depo Kereta One App — Native Standalone · v0.6.4
 
-v0.6.1 memperluas operasi native Android/iOS: Dashboard multi-stasiun dan favorit, impor jadwal CSV, Pusat Bantuan/laporan insiden, kotak masuk laporan Direktur, dan audit aktivitas server. Aplikasi utama tetap native (tanpa WebView/WKWebView); widget Android dan WidgetKit disertakan dalam paket masing-masing.
+v0.6.4 menyegarkan UI native Android dan iOS dengan konsep smoky glass monochrome yang cozy dan elegan. iOS 26+ memakai SwiftUI Liquid Glass; iOS 17–25 menggunakan material fallback. Android mempertahankan UI native berbasis View dan BlurView dengan adaptasi kaca yang sesuai platform. Tidak ada fitur aplikasi yang sengaja dihapus. Versi Android/iOS adalah 0.6.4 build 26.
+
+Lihat `NATIVE-UI-GUIDE-v0.6.4.md`, `CHANGELOG-v0.6.4.md`, dan `STATUS-PLAN-v0.6.4.md` untuk rincian desain dan validasi.
+
+Basis v0.6.1 memperluas operasi native Android/iOS: Dashboard multi-stasiun dan favorit, impor jadwal CSV, Pusat Bantuan/laporan insiden, kotak masuk laporan Direktur, dan audit aktivitas server. Aplikasi utama tetap native (tanpa WebView/WKWebView); widget Android dan WidgetKit disertakan dalam paket masing-masing.
 
 ## Isi paket
 
@@ -10,7 +14,31 @@ v0.6.1 memperluas operasi native Android/iOS: Dashboard multi-stasiun dan favori
 - `discord-bot/` — Discord.js bot yang sudah ada.
 - `.github/workflows/build-one-app.yml` — build APK Android dan IPA iOS unsigned.
 
-## Fitur v0.6.1
+## Perubahan v0.6.4
+- Menambahkan sistem gaya `NativeGlassStyle.swift` untuk Liquid Glass iOS 26+ serta material fallback iOS 17–25.
+- Menyegarkan top bar, dashboard, kartu jadwal/countdown, timeline, pencarian dan kartu stasiun, favorit, panel Admin/Direktur, Recruitment, Pusat Bantuan, dan pengaturan tampilan iOS.
+- Menyegarkan top bar Android, ambient glow, floating blur navigation, serta surface Dashboard/Stasiun/Admin/Direktur/Recruitment/Locotrack/Pusat Bantuan.
+- Mempertahankan semua modul, aksi API, alur data, dan widget yang sudah ada; tidak mengubah skema database.
+- Menambah regresi UI yang memeriksa glass/fallback serta keberadaan fitur lama pada kedua platform.
+- Menaikkan Android/iOS ke 0.6.4 build 26.
+
+## Perubahan v0.6.3
+- Menyatukan host API widget dan API manajemen Android/iOS dari satu konfigurasi `DEPO_WIDGET_API_BASE`.
+- Script konfigurasi sekarang memperbarui `WidgetSharedStore.swift`, `NativeManagementAPI.swift`, `build.gradle.kts`, dan `NativeAdminApi.java` sekaligus.
+- Menambahkan mode `--check` agar build gagal lebih awal bila salah satu native client masih memakai domain berbeda.
+- Memperbaiki `APPLY-TO-GITHUB.ps1` agar ikut mengecualikan `website/.vercel` dan seluruh `.env.*`, tidak hanya folder/berkas di root.
+- Menambahkan dua tes unit: penerapan domain HTTPS kustom dan penolakan URL HTTP/path/query yang tidak valid.
+- GitHub Actions menjalankan verifikasi host native setelah konfigurasi dan sebelum build.
+- Menaikkan versi native menjadi 0.6.3 / build 25.
+
+## Fondasi fitur dari v0.6.2
+- Tab delapan bagian pada panel Direktur/Admin Android dan iOS berupa strip horizontal yang dapat digeser.
+- Migrasi Recruitment tersedia untuk pengaturan, lamaran, dan riwayat email, dengan RLS dan indeks unik pencegah lamaran ganda.
+- Penghapusan lamaran dan pengiriman ulang email keputusan dicatat pada audit log.
+- GitHub Actions mem-parsing seluruh berkas Swift sebelum build Xcode.
+- Tes regresi untuk tab horizontal, validasi Recruitment, migrasi, label Direktur, status Datang/Berangkat, metadata WidgetKit, dan layout ponsel.
+
+## Fitur dasar v0.6.1
 
 ### Dashboard & pengalaman pengguna
 - Dashboard jadwal dengan countdown, timeline transisi, status online/cache, pencarian/pemilihan stasiun.
@@ -48,6 +76,20 @@ v0.6.1 memperluas operasi native Android/iOS: Dashboard multi-stasiun dan favori
 - Android memakai BlurView/BlurTarget native untuk kapsul smoky-glass, blur konten belakang, tab aktif gelap, dan gerakan lensa. Efek bergantung kemampuan GPU/OS perangkat.
 - Permukaan kaca tetap monokrom/transparan; background picker mengubah gradient layar, bukan memberi tint pada navbar.
 
+## WAJIB: migrasi Supabase Recruitment
+
+Sebelum mengaktifkan pendaftaran Recruitment, jalankan `website/supabase-recruitment-migration.sql` satu kali melalui Supabase SQL Editor. Migrasi membuat `recruitment_settings`, `recruitment_applications`, dan `recruitment_email_logs`, termasuk indeks unik email/nomor WhatsApp untuk mencegah pendaftaran ganda saat request bersamaan. Akses tabel tetap server-side melalui Vercel API; jangan membuka policy anon/authenticated.
+
+Environment Variables Vercel Production yang diperlukan untuk email:
+
+```env
+RESEND_API_KEY=re_xxxxxxxxx
+RECRUITMENT_FROM_EMAIL=Depo Kereta <recruitment@domainmu.id>
+PUBLIC_APP_URL=https://depo-kereta.vercel.app
+```
+
+Domain/alamat pengirim wajib terverifikasi pada Resend. API key hanya disimpan di Vercel, bukan di aplikasi native atau browser. Tanpa konfigurasi email, pendaftaran tetap tersimpan tetapi email ditandai gagal dan harus diperiksa dari panel Direktur.
+
 ## WAJIB: migrasi Supabase Operations Center
 
 Sebelum memakai Pusat Bantuan dan Audit:
@@ -64,7 +106,7 @@ Catatan: audit ditulis best-effort agar kegagalan tabel audit tidak menggagalkan
 ## Batas yang membutuhkan integrasi lanjutan
 
 - Native FCM/APNs belum dikonfigurasi; Web Push yang ada tetap terpisah dan tidak otomatis menjadi push native.
-- Lampiran foto/file untuk laporan, chat internal, peta stasiun native, kalender perawatan, dan sinkronisasi override personal lintas perangkat belum termasuk v0.6.1.
+- Lampiran foto/file untuk laporan, chat internal, peta stasiun native, kalender perawatan, dan sinkronisasi override personal lintas perangkat belum termasuk v0.6.4.
 - Locotrack masih polling Firebase sesuai interval, bukan stream WebSocket/SSE kontinu.
 - Tema global native disimpan di app_settings Supabase dan diambil perangkat saat aplikasi dibuka bila tidak ada override personal. Override personal tetap lokal per perangkat. Tema widget memiliki preferensi tersendiri; pilihan background lama di localStorage website tidak otomatis dipindahkan ke tema global native.
 - Pengubahan password utama Direktur tetap melalui Vercel Environment Variable `ADMIN_ZERO_PASSWORD`.
@@ -80,9 +122,9 @@ API Production harus dapat diakses aplikasi/widget tanpa prompt Vercel Deploymen
 
 ## Pembaruan repository
 
-1. Ekstrak ZIP v0.6.1 di folder terpisah.
+1. Ekstrak ZIP v0.6.4 di folder terpisah.
 2. Jalankan `powershell -ExecutionPolicy Bypass -File .\APPLY-TO-GITHUB.ps1`.
-3. Periksa SOURCE dan REPO. Script mencerminkan source paket ke repository; file sensitif `.env`, `.vercel`, `node_modules`, dan `.git` dikecualikan. Cadangkan modifikasi lokal sebelum mengetik `GANTI`.
+3. Periksa SOURCE dan REPO. Script mencerminkan source paket ke repository; `.git`, `.vercel` (root dan `website/`), `node_modules`, serta `.env` dan `.env.*` dikecualikan. Cadangkan modifikasi lokal sebelum mengetik `GANTI`.
 4. Pastikan GitHub Variable `DEPO_WIDGET_API_BASE` tersedia.
 5. Jalankan GitHub → Actions → **Build Depo Kereta One App** → Run workflow.
 6. Unduh artifact `depo-kereta-oneapp-android-apk` dan `depo-kereta-oneapp-ios-unsigned-ipa`.
@@ -100,9 +142,9 @@ API Production harus dapat diakses aplikasi/widget tanpa prompt Vercel Deploymen
 - Build Gradle/Xcode dan pengujian visual/performa pada perangkat fisik tetap harus dikonfirmasi melalui GitHub Actions dan perangkat target. Jangan menganggap source lulus static check sebagai bukti APK/IPA sudah berhasil dikompilasi.
 
 
-## Perbaikan build v0.6.1
+## Riwayat perbaikan build v0.6.1
 
 - Memperbaiki kegagalan kompilasi iOS pada `NativeSupportReportView.swift`: form Pusat Bantuan kini menggunakan helper `nativeSupportFieldStyle()` yang didefinisikan di file yang sama.
 - Tidak mengubah alur submit laporan, validasi, API, tema, widget, maupun navigasi.
 - Menambahkan tes regresi agar file Swift tidak memanggil extension helper yang hanya memiliki akses `private` dari file lain.
-- Android versionCode 23 / versionName 0.6.1; iOS build 23 / marketing version 0.6.1.
+- Android versionCode 23 / versionName 0.6.1; iOS build 23 / marketing version 0.6.1 (rilis dasar).

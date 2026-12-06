@@ -1,4 +1,4 @@
-name: Build Depo Kereta One App
+name: Build Depo Kereta One App v0.6.4
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
 
       - name: Run website and native integration tests
         working-directory: website
-        run: node --test test/*.test.js
+        run: npm run check
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -34,8 +34,10 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: "platform-tools platforms;android-36 build-tools;35.0.0"
 
-      - name: Configure public widget API
-        run: python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE"
+      - name: Configure all native API endpoints
+        run: |
+          python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE"
+          python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE" --check
 
       - name: Smoke test public widget API
         run: python3 scripts/smoke_test_widget_api.py "$DEPO_WIDGET_API_BASE"
@@ -82,8 +84,10 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Configure public widget API
-        run: python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE"
+      - name: Configure all native API endpoints
+        run: |
+          python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE"
+          python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE" --check
 
       - name: Smoke test public widget API
         run: python3 scripts/smoke_test_widget_api.py "$DEPO_WIDGET_API_BASE"
@@ -93,12 +97,7 @@ jobs:
 
       - name: Parse Swift sources
         run: |
-          swiftc -frontend -parse widget-apps/ios/Shared/WidgetSharedStore.swift \
-            widget-apps/ios/App/DepoKeretaWidgetApp.swift \
-            widget-apps/ios/App/NativeManagementAPI.swift \
-            widget-apps/ios/App/NativeAppViews.swift \
-            widget-apps/ios/App/NativeManagementViews.swift \
-            widget-apps/ios/WidgetExtension/DepoKeretaWidget.swift
+          find widget-apps/ios -name '*.swift' -print0 | xargs -0 swiftc -frontend -parse
 
       - name: Generate Xcode project
         working-directory: widget-apps/ios

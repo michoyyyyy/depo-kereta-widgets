@@ -6,7 +6,7 @@ Checklist ini dijalankan setelah migration dan Environment Variables dipasang. G
 
 - [ ] `https://<domain>/api/health` merespons JSON tanpa mengembalikan secret.
 - [ ] Public `/status.html` menampilkan status website dan database.
-- [ ] Login Admin Zero/Master berfungsi.
+- [ ] Login Direktur/Master berfungsi.
 - [ ] Admin stasiun dapat login dengan password yang memang telah diprovisikan.
 - [ ] Simpan jadwal pada stasiun uji berhasil dan seluruh jumlah baris tetap benar.
 - [ ] Buat stasiun uji melalui alur normal, lalu pastikan metadata, banner, jadwal dan hash akun tercatat.
@@ -30,7 +30,7 @@ Catatan: jadwal worker adalah setiap 15 menit pada Asia/Jakarta. Vercel Schedule
 
 ## Monitoring dan backup
 
-- [ ] `/monitoring.html` menolak akses tanpa login Admin Zero/Master.
+- [ ] `/monitoring.html` menolak akses tanpa login Direktur/Master.
 - [ ] Monitoring menampilkan jumlah stasiun, jadwal, dan antrean Push yang belum selesai.
 - [ ] Monitoring tidak menampilkan kredensial atau subscription endpoint.
 - [ ] Jalankan `npm run backup` dari folder `website/` pada mesin privat.

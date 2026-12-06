@@ -17,6 +17,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -151,80 +152,64 @@ public final class NativeManagementScreen extends LinearLayout {
         String[] names = director
             ? new String[]{"Recruitment", "Stasiun", "Update", "Global", "Locotrack", "Laporan", "Audit", "Sistem"}
             : ("master".equals(role) ? new String[]{"Jadwal", "Banner", "Password", "Laporan", "Sistem"} : new String[]{"Jadwal", "Banner", "Password"});
+
         FrameLayout outer = new FrameLayout(activity);
-        outer.setPadding(dp(5), dp(5), dp(5), dp(5));
-        outer.setMinimumHeight(dp(50));
-        outer.setBackground(round(0x25101010, 0x55FFFFFF, 28));
+        outer.setPadding(dp(4), dp(4), dp(4), dp(4));
+        outer.setMinimumHeight(dp(48));
+        outer.setBackground(round(0x30252525, 0x62FFFFFF, 26));
+        outer.setElevation(dp(4));
+
+        HorizontalScrollView horizontal = new HorizontalScrollView(activity);
+        horizontal.setHorizontalScrollBarEnabled(false);
+        horizontal.setVerticalScrollBarEnabled(false);
+        horizontal.setFillViewport(false);
+        horizontal.setClipToPadding(false);
+        horizontal.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
         LinearLayout labels = new LinearLayout(activity);
         labels.setOrientation(HORIZONTAL);
-        labels.setGravity(Gravity.CENTER);
-        View lens = new View(activity);
-        GradientDrawable lensShape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x3EFFFFFF, 0x20101010, 0x2B101010});
-        lensShape.setCornerRadius(dp(23));
-        lensShape.setStroke(dp(1), 0x72FFFFFF);
-        lens.setBackground(lensShape);
-        outer.addView(lens, new FrameLayout.LayoutParams(0, -1, Gravity.TOP | Gravity.LEFT));
-        for (String name : names) {
-            TextView item = label(name, 10, WHITE, name.equals(section));
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), 0, dp(4), 0);
-            labels.addView(item, new LinearLayout.LayoutParams(0, -1, 1f));
-        }
-        outer.addView(labels, new FrameLayout.LayoutParams(-1, -1));
-        Runnable placeLens = () -> {
-            int index = 0;
-            for (int i = 0; i < names.length; i++) if (names[i].equals(section)) index = i;
-            int itemWidth = Math.max(1, (outer.getWidth() - dp(10)) / names.length);
-            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) lens.getLayoutParams();
-            lp.width = itemWidth; lp.height = Math.max(1, outer.getHeight() - dp(10)); lp.leftMargin = dp(5);
-            lens.setLayoutParams(lp);
-            lens.setTranslationX(index * itemWidth);
-            for (int i = 0; i < labels.getChildCount(); i++) {
-                TextView text = (TextView) labels.getChildAt(i);
-                text.setTypeface(Typeface.DEFAULT, i == index ? Typeface.BOLD : Typeface.NORMAL);
-                text.setTextColor(i == index ? WHITE : 0xBFFFFFFF);
+        labels.setGravity(Gravity.CENTER_VERTICAL);
+        ArrayList<TextView> tabItems = new ArrayList<>();
+        Runnable updateSelection = () -> {
+            for (int i = 0; i < names.length; i++) {
+                boolean selected = names[i].equals(section);
+                TextView item = tabItems.get(i);
+                item.setTypeface(Typeface.DEFAULT, selected ? Typeface.BOLD : Typeface.NORMAL);
+                item.setTextColor(selected ? WHITE : 0xBFFFFFFF);
+                item.setBackground(selected ? round(0x42FFFFFF, 0x82FFFFFF, 22) : round(0x00101010, 0x00FFFFFF, 22));
             }
         };
-        outer.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> placeLens.run());
-        final float[] lastTouchX = {0f};
-        outer.setOnTouchListener((view, event) -> {
-            int itemWidth = Math.max(1, (outer.getWidth() - dp(10)) / names.length);
-            float x = Math.max(0f, Math.min(event.getX() - dp(5), outer.getWidth() - dp(10)));
-            int index = Math.max(0, Math.min(names.length - 1, (int)(x / itemWidth)));
-            switch (event.getAction()) {
-                case android.view.MotionEvent.ACTION_DOWN:
-                    lastTouchX[0] = x;
-                    lens.animate().cancel();
-                    lens.setScaleX(1.025f); lens.setScaleY(0.975f);
-                    lens.setTranslationX(Math.max(0f, Math.min(itemWidth * (names.length - 1), x - itemWidth / 2f)));
-                    return true;
-                case android.view.MotionEvent.ACTION_MOVE:
-                    float delta = Math.abs(x - lastTouchX[0]); lastTouchX[0] = x;
-                    float stretch = 1.015f + Math.min(0.11f, delta / Math.max(1f, dp(80)) * 0.11f);
-                    lens.setScaleX(stretch); lens.setScaleY(0.975f);
-                    lens.setTranslationX(Math.max(0f, Math.min(itemWidth * (names.length - 1), x - itemWidth / 2f)));
-                    for (int i = 0; i < labels.getChildCount(); i++) {
-                        TextView text = (TextView) labels.getChildAt(i);
-                        text.setTypeface(Typeface.DEFAULT, i == index ? Typeface.BOLD : Typeface.NORMAL);
-                        text.setTextColor(i == index ? WHITE : 0xBFFFFFFF);
-                    }
-                    return true;
-                case android.view.MotionEvent.ACTION_UP:
-                    String next = names[index];
-                    if (!next.equals(section)) { section = next; renderSection(); }
-                    lens.animate().translationX(index * itemWidth).scaleX(1f).scaleY(1f).setDuration(440)
-                        .setInterpolator(new android.view.animation.OvershootInterpolator(0.76f)).start();
-                    view.performClick();
-                    return true;
-                case android.view.MotionEvent.ACTION_CANCEL:
-                    placeLens.run();
-                    lens.animate().scaleX(1f).scaleY(1f).setDuration(260).start();
-                    return true;
-                default: return true;
+
+        for (String name : names) {
+            TextView item = label(name, 11, name.equals(section) ? WHITE : MUTED, name.equals(section));
+            item.setGravity(Gravity.CENTER);
+            item.setMinWidth(dp(66));
+            item.setPadding(dp(13), dp(9), dp(13), dp(9));
+            item.setFocusable(true);
+            item.setClickable(true);
+            item.setOnClickListener(v -> {
+                if (!name.equals(section)) {
+                    section = name;
+                    renderSection();
+                }
+                updateSelection.run();
+                horizontal.post(() -> horizontal.smoothScrollTo(Math.max(0, item.getLeft() - dp(12)), 0));
+            });
+            tabItems.add(item);
+            labels.addView(item, new LinearLayout.LayoutParams(-2, dp(38)));
+        }
+        horizontal.addView(labels, new HorizontalScrollView.LayoutParams(-2, -1));
+        outer.addView(horizontal, new FrameLayout.LayoutParams(-1, -1));
+        updateSelection.run();
+        outer.post(() -> {
+            for (int i = 0; i < names.length; i++) {
+                if (names[i].equals(section)) {
+                    horizontal.scrollTo(Math.max(0, tabItems.get(i).getLeft() - dp(12)), 0);
+                    break;
+                }
             }
         });
-        outer.setContentDescription("Navigasi panel administrasi. Geser untuk berpindah bagian.");
+        outer.setContentDescription("Navigasi panel dapat digeser mendatar untuk melihat semua bagian.");
         return outer;
     }
 
@@ -991,15 +976,19 @@ public final class NativeManagementScreen extends LinearLayout {
     private String value(EditText e) { return e.getText().toString().trim(); }
     private int parseMinutes(String arrival,String departure){String v=(arrival.equalsIgnoreCase("Ls")||arrival.trim().isEmpty()||arrival.equals("-"))?departure:arrival;try{String[] p=v.split(":");return Integer.parseInt(p[0])*60+Integer.parseInt(p[1]);}catch(Exception ignored){return 0;}}
     private void cardTitle(String title,String subtitle){content.addView(label(title,19,WHITE,true));content.addView(label(subtitle,10,MUTED,false),top(4));}
-    private LinearLayout panel(){LinearLayout box=new LinearLayout(activity);box.setOrientation(VERTICAL);box.setPadding(dp(14),dp(13),dp(14),dp(13));box.setBackground(round(GLASS,EDGE,20));return box;}
+    private LinearLayout panel(){LinearLayout box=new LinearLayout(activity);box.setOrientation(VERTICAL);box.setPadding(dp(15),dp(14),dp(15),dp(14));box.setBackground(round(0x3A252525,0x68FFFFFF,22));box.setElevation(dp(4));return box;}
     private TextView info(String value){TextView t=label(value,10,MUTED,false);t.setPadding(dp(13),dp(12),dp(13),dp(12));t.setBackground(round(0x22101010,0x33FFFFFF,16));return t;}
     private TextView sectionLabel(String value){return label(value.toUpperCase(Locale.ROOT),9,MUTED,true);}
     private TextView label(String value,int size,int color,boolean bold){TextView t=new TextView(activity);t.setText(value);t.setTextColor(color);t.setTextSize(size);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER_VERTICAL);return t;}
     private EditText field(String hint,String value){EditText e=new EditText(activity);e.setSingleLine(false);e.setText(value);e.setHint(hint);e.setTextColor(WHITE);e.setHintTextColor(0x99FFFFFF);e.setTextSize(12);e.setPadding(dp(12),dp(10),dp(12),dp(10));e.setBackground(round(0x22101010,0x44FFFFFF,13));return e;}
-    private Button actionButton(String title){Button b=new Button(activity);b.setText(title);b.setTextColor(WHITE);b.setTextSize(12);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setBackground(round(0x55202020,0x77FFFFFF,22));return b;}
+    private Button actionButton(String title){Button b=new Button(activity);b.setText(title);b.setTextColor(WHITE);b.setTextSize(12);b.setAllCaps(false);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setBackground(round(0x4A3A3A3A,0x82FFFFFF,22));b.setElevation(dp(2));return b;}
     private Button ghostButton(String title){Button b=new Button(activity);b.setText(title);b.setTextColor(0xDDFFFFFF);b.setTextSize(10);b.setAllCaps(false);b.setBackground(round(0x22101010,0x44FFFFFF,18));return b;}
     private LayoutParams top(int value){LayoutParams p=new LayoutParams(-1,-2);p.topMargin=dp(value);return p;}
-    private GradientDrawable round(int fill,int stroke,int radius){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{fill|0x08000000,fill});d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
+    private GradientDrawable round(int fill,int stroke,int radius){
+        int lifted=Color.argb(Color.alpha(fill),Math.min(255,Color.red(fill)+16),Math.min(255,Color.green(fill)+16),Math.min(255,Color.blue(fill)+16));
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{lifted,fill});
+        d.setDither(true);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;
+    }
     @Override protected void onDetachedFromWindow() {
         io.shutdownNow();
         super.onDetachedFromWindow();

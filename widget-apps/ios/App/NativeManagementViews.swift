@@ -273,41 +273,72 @@ struct NativeManagementConsoleView: View {
     }
 
     private var sectionPicker: some View {
-        GeometryReader { geometry in
-            Group {
 #if compiler(>=6.2)
-                if #available(iOS 26.0, *) {
-                    glassSectionPicker(width: geometry.size.width)
-                } else {
-                    fallbackSectionPicker(width: geometry.size.width)
-                }
-#else
-                fallbackSectionPicker(width: geometry.size.width)
-#endif
-            }
+        if #available(iOS 26.0, *) {
+            glassSectionPicker
+        } else {
+            fallbackSectionPicker
         }
-        .frame(height: 48)
+#else
+        fallbackSectionPicker
+#endif
     }
 
 #if compiler(>=6.2)
     @available(iOS 26.0, *)
-    private func glassSectionPicker(width: CGFloat) -> some View {
+    private var glassSectionPicker: some View {
         GlassEffectContainer(spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 3) {
+                    ForEach(availableSections, id: \.self) { item in
+                        Button {
+                            withAnimation(.spring(response: 0.48, dampingFraction: 0.70, blendDuration: 0.18)) { section = item }
+                        } label: {
+                            ZStack {
+                                if section == item {
+                                    Capsule().fill(.clear)
+                                        .glassEffect(.regular.interactive(), in: Capsule())
+                                        .glassEffectID("depo-management-section-lens", in: sectionGlassNamespace)
+                                }
+                                Text(item)
+                                    .font(.system(size: 11, weight: section == item ? .bold : .medium))
+                                    .foregroundStyle(.white.opacity(section == item ? 1 : 0.68))
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .padding(.horizontal, 13)
+                                    .padding(.vertical, 10)
+                            }
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(5)
+            }
+            .glassEffect(.regular, in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.8))
+            .clipShape(Capsule())
+        }
+    }
+#endif
+
+    private var fallbackSectionPicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 3) {
                 ForEach(availableSections, id: \.self) { item in
                     Button {
-                        withAnimation(.spring(response: 0.48, dampingFraction: 0.70, blendDuration: 0.18)) { section = item }
+                        withAnimation(.spring(response: 0.48, dampingFraction: 0.70)) { section = item }
                     } label: {
                         ZStack {
                             if section == item {
-                                Capsule().fill(.clear)
-                                    .glassEffect(.regular.interactive(), in: Capsule())
-                                    .glassEffectID("depo-management-section-lens", in: sectionGlassNamespace)
+                                Capsule().fill(.white.opacity(0.13))
+                                    .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 0.8))
+                                    .matchedGeometryEffect(id: "depo-management-fallback-lens", in: sectionGlassNamespace)
                             }
-                            Text(item)
-                                .font(.system(size: 11, weight: section == item ? .bold : .medium))
+                            Text(item).font(.system(size: 11, weight: section == item ? .bold : .medium))
                                 .foregroundStyle(.white.opacity(section == item ? 1 : 0.68))
-                                .frame(maxWidth: .infinity).padding(.horizontal, 8).padding(.vertical, 10)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 13)
+                                .padding(.vertical, 10)
                         }
                         .contentShape(Capsule())
                     }
@@ -315,56 +346,9 @@ struct NativeManagementConsoleView: View {
                 }
             }
             .padding(5)
-            .glassEffect(.regular, in: Capsule())
-            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.8))
-            .simultaneousGesture(sectionDrag(width: width))
         }
-    }
-#endif
-
-    private func fallbackSectionPicker(width: CGFloat) -> some View {
-        HStack(spacing: 3) {
-            ForEach(availableSections, id: \.self) { item in
-                Button {
-                    withAnimation(.spring(response: 0.48, dampingFraction: 0.70)) { section = item }
-                } label: {
-                    ZStack {
-                        if section == item {
-                            Capsule().fill(.white.opacity(0.13))
-                                .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 0.8))
-                                .matchedGeometryEffect(id: "depo-management-fallback-lens", in: sectionGlassNamespace)
-                        }
-                        Text(item).font(.system(size: 11, weight: section == item ? .bold : .medium))
-                            .foregroundStyle(.white.opacity(section == item ? 1 : 0.68))
-                            .frame(maxWidth: .infinity).padding(.horizontal, 8).padding(.vertical, 10)
-                    }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .background(.black.opacity(0.10), in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.8))
-        .simultaneousGesture(sectionDrag(width: width))
-    }
-
-    private func sectionDrag(width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { value in
-                let itemWidth = max(1, (width - 10) / CGFloat(max(availableSections.count, 1)))
-                let relativeX = max(0, min(width - 10, value.location.x - 5))
-                let index = min(max(Int(relativeX / itemWidth), 0), availableSections.count - 1)
-                if availableSections[index] != section {
-                    withAnimation(.interactiveSpring(response: 0.24, dampingFraction: 0.78)) { section = availableSections[index] }
-                }
-            }
-            .onEnded { value in
-                let itemWidth = max(1, (width - 10) / CGFloat(max(availableSections.count, 1)))
-                let relativeX = max(0, min(width - 10, value.location.x - 5))
-                let index = min(max(Int(relativeX / itemWidth), 0), availableSections.count - 1)
-                withAnimation(.spring(response: 0.46, dampingFraction: 0.70)) { section = availableSections[index] }
-            }
+        .depoGlassSurface(in: Capsule())
+        .clipShape(Capsule())
     }
 
     // MARK: Admin station workspace
@@ -1886,25 +1870,9 @@ struct NativeRecruitmentApplicantView: View {
 }
 
 private extension View {
-    @ViewBuilder func nativeGlassPanel() -> some View {
-#if compiler(>=6.2)
-        if #available(iOS 26.0, *) {
-            self.padding(15)
-                .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.19), lineWidth: 0.8))
-                .shadow(color: .black.opacity(0.14), radius: 14, y: 7)
-        } else {
-            self.padding(15)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.20), lineWidth: 0.9))
-                .shadow(color: .black.opacity(0.14), radius: 14, y: 7)
-        }
-#else
+    func nativeGlassPanel() -> some View {
         self.padding(15)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(.white.opacity(0.20), lineWidth: 0.9))
-            .shadow(color: .black.opacity(0.14), radius: 14, y: 7)
-#endif
+            .depoGlassSurface(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     func nativeFieldStyle() -> some View {
@@ -1919,14 +1887,7 @@ private extension View {
         let base = self.font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity).padding(.vertical, 13)
-        if #available(iOS 26.0, *) {
-            base.glassEffect(.regular.interactive(), in: Capsule())
-                .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.8))
-                .buttonStyle(.plain)
-        } else {
-            base.background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().stroke(.white.opacity(0.24), lineWidth: 0.9))
-                .buttonStyle(.plain)
-        }
+        base.depoInteractiveGlassSurface(in: Capsule())
+            .buttonStyle(.plain)
     }
 }

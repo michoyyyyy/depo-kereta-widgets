@@ -182,11 +182,22 @@ struct NativeRootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            LinearGradient(colors: model.backgroundColors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                .overlay(alignment: .topTrailing) {
-                    Circle().fill(Color.white.opacity(0.025)).frame(width: 250, height: 250).blur(radius: 78).offset(x: 90, y: -110)
-                }
-                .ignoresSafeArea()
+            ZStack {
+                LinearGradient(colors: model.backgroundColors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                // Soft neutral ambient light gives the glass surfaces something to refract
+                // without introducing blue/purple accent colors or a heavy black overlay.
+                Circle()
+                    .fill(RadialGradient(colors: [.white.opacity(0.085), .white.opacity(0.018), .clear], center: .center, startRadius: 4, endRadius: 165))
+                    .frame(width: 330, height: 330)
+                    .blur(radius: 28)
+                    .offset(x: 155, y: -285)
+                Circle()
+                    .fill(RadialGradient(colors: [.white.opacity(0.045), .clear], center: .center, startRadius: 2, endRadius: 150))
+                    .frame(width: 300, height: 300)
+                    .blur(radius: 36)
+                    .offset(x: -170, y: 240)
+            }
+            .ignoresSafeArea()
 
             VStack(spacing: 0) {
                 topBar
@@ -219,23 +230,36 @@ struct NativeRootView: View {
         .preferredColorScheme(.dark)
     }
 
+    @ViewBuilder
     private var topBar: some View {
+#if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: 10) { topBarContent }
+        } else {
+            topBarContent
+        }
+#else
+        topBarContent
+#endif
+    }
+
+    private var topBarContent: some View {
         HStack(spacing: 11) {
             Image("DepoKeretaLogo")
                 .resizable().scaledToFit().frame(width: 40, height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(.white.opacity(0.24), lineWidth: 0.8))
             VStack(alignment: .leading, spacing: 2) {
                 Text("DEPO KERETA").font(.system(size: 14, weight: .black, design: .rounded)).tracking(1.2)
                 Text("ONE APP · NATIVE EXPERIENCE").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.1).foregroundStyle(.white.opacity(0.62))
             }
-            Spacer()
+            Spacer(minLength: 6)
             Button { showAppearance = true } label: {
                 Image(systemName: "paintpalette")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.24), lineWidth: 0.9))
+                    .frame(width: 42, height: 42)
+                    .depoInteractiveGlassSurface(in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Pilih background aplikasi")
@@ -244,11 +268,11 @@ struct NativeRootView: View {
                 Image(systemName: model.isLoading ? "arrow.2.circlepath" : "arrow.clockwise")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.24), lineWidth: 0.9))
+                    .frame(width: 42, height: 42)
+                    .depoInteractiveGlassSurface(in: Circle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Perbarui jadwal")
             .disabled(model.isLoading)
         }
         .padding(.horizontal, 18)
@@ -414,8 +438,7 @@ private struct NativeDashboardView: View {
                         }
                         .foregroundStyle(.white)
                         .padding(14)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+                        .depoInteractiveGlassSurface(in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     }.buttonStyle(.plain)
                     Button(action: onSupport) {
                         HStack(spacing: 10) {
@@ -428,8 +451,7 @@ private struct NativeDashboardView: View {
                             Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
                         }
                         .foregroundStyle(.white).padding(14)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+                        .depoInteractiveGlassSurface(in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     }.buttonStyle(.plain)
                     HStack(spacing: 8) {
                         Image(systemName: "iphone.gen3.radiowaves.left.and.right")
@@ -472,8 +494,7 @@ private struct NativeDashboardView: View {
             }
             .foregroundStyle(.white)
             .padding(13)
-            .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.20), lineWidth: 1))
+            .depoGlassSurface(in: RoundedRectangle(cornerRadius: 17, style: .continuous))
         }
     }
 
@@ -487,7 +508,7 @@ private struct NativeDashboardView: View {
             if model.favoriteStations.isEmpty {
                 Text("Buka tab Stasiun lalu tekan bintang untuk menyimpan hingga 6 stasiun favorit.")
                     .font(.system(size: 10)).foregroundStyle(.white.opacity(0.58)).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
+                    .padding(12).depoGlassSurface(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 7) {
@@ -498,7 +519,7 @@ private struct NativeDashboardView: View {
                                     Text("\(station.code) · \(station.shortName)").font(.system(size: 10, weight: .semibold))
                                 }
                                 .foregroundStyle(.white).padding(.horizontal, 11).padding(.vertical, 9)
-                                .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 0.8))
+                                .depoInteractiveGlassSurface(in: Capsule())
                             }.buttonStyle(.plain)
                         }
                     }
@@ -553,12 +574,7 @@ private struct NativeDashboardView: View {
             .background(Color.black.opacity(0.23), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
         }
         .padding(17)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(LinearGradient(colors: [.white.opacity(0.15), .white.opacity(0.055)], startPoint: .topLeading, endPoint: .bottomTrailing))
-        }
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.24), lineWidth: 1))
-        .shadow(color: .black.opacity(0.16), radius: 20, y: 9)
+        .depoGlassSurface(in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     private func upcomingCard(at date: Date) -> some View {
@@ -591,8 +607,7 @@ private struct NativeDashboardView: View {
             }
         }
         .padding(15)
-        .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 19, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 1))
+        .depoGlassSurface(in: RoundedRectangle(cornerRadius: 19, style: .continuous))
     }
 
     private func countdownText(target: String?, now: Date) -> String {
@@ -626,8 +641,7 @@ private struct NativeStationsView: View {
                     TextField("Cari nama atau kode stasiun", text: $query).textInputAutocapitalization(.never)
                 }
                 .padding(13)
-                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 15))
-                .overlay(RoundedRectangle(cornerRadius: 15).stroke(.white.opacity(0.16), lineWidth: 1))
+                .depoGlassSurface(in: RoundedRectangle(cornerRadius: 15, style: .continuous))
                 LazyVStack(spacing: 9) {
                     ForEach(filtered) { station in
                         HStack(spacing: 8) {
@@ -657,8 +671,13 @@ private struct NativeStationsView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel(model.favoriteStationIDs.contains(station.id) ? "Hapus favorit" : "Tambah favorit")
                         }
-                        .background(.white.opacity(station.id == model.selectedStationID ? 0.14 : 0.075), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(station.id == model.selectedStationID ? 0.28 : 0.12), lineWidth: 1))
+                        .depoGlassSurface(in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .overlay {
+                            if station.id == model.selectedStationID {
+                                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                                    .stroke(.white.opacity(0.30), lineWidth: 1.1)
+                            }
+                        }
                     }
                 }
                 if filtered.isEmpty {

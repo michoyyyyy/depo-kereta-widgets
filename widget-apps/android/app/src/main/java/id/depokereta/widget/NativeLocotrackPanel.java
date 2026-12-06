@@ -258,9 +258,9 @@ public final class NativeLocotrackPanel extends LinearLayout {
     private EditText input(String hint){EditText field=new EditText(activity);field.setSingleLine(true);field.setHint(hint);field.setTextColor(WHITE);field.setHintTextColor(0x99FFFFFF);field.setTextSize(11);field.setPadding(dp(11),dp(9),dp(11),dp(9));field.setBackground(round(0x25101010,EDGE,12));return field;}
     private Button button(String title){Button b=new Button(activity);b.setText(title);b.setTextColor(WHITE);b.setAllCaps(false);b.setTextSize(10);b.setBackground(round(0x3AFFFFFF,0x88FFFFFF,18));return b;}
     private Button subtleButton(String title){Button b=button(title);b.setBackground(round(0x1CFFFFFF,0x55FFFFFF,18));return b;}
-    private LinearLayout panel(){LinearLayout v=new LinearLayout(activity);v.setOrientation(VERTICAL);v.setPadding(dp(12),dp(12),dp(12),dp(12));v.setBackground(round(GLASS,EDGE,19));return v;}
+    private LinearLayout panel(){LinearLayout v=new LinearLayout(activity);v.setOrientation(VERTICAL);v.setPadding(dp(13),dp(13),dp(13),dp(13));v.setBackground(round(0x3A252525,0x68FFFFFF,21));v.setElevation(dp(4));return v;}
     private TextView text(String value,int size,int color,boolean bold){TextView v=new TextView(activity);v.setText(value);v.setTextSize(size);v.setTextColor(color);v.setTypeface(Typeface.DEFAULT,bold?Typeface.BOLD:Typeface.NORMAL);return v;}
-    private GradientDrawable round(int fill,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(fill);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
+    private GradientDrawable round(int fill,int stroke,int radius){int lifted=android.graphics.Color.argb(android.graphics.Color.alpha(fill),Math.min(255,android.graphics.Color.red(fill)+16),Math.min(255,android.graphics.Color.green(fill)+16),Math.min(255,android.graphics.Color.blue(fill)+16));GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{lifted,fill});d.setDither(true);d.setCornerRadius(dp(radius));d.setStroke(dp(1),stroke);return d;}
     private LayoutParams top(int margin){LayoutParams p=new LayoutParams(-1,-2);p.topMargin=dp(margin);return p;}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
 }

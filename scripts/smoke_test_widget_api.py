@@ -13,7 +13,7 @@ def get_json(url: str) -> dict:
         headers={
             "Accept": "application/json",
             "Cache-Control": "no-cache",
-            "User-Agent": "DepoKeretaOneApp-CI/0.6.1",
+            "User-Agent": "DepoKeretaOneApp-CI/0.6.4",
         },
     )
     with urlopen(request, timeout=18) as response:

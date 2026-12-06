@@ -56,8 +56,8 @@ test("Android APK is a native-first app with four tabs and a bundled widget", ()
   assert.match(main, /requestExactAlarmAccess/);
   assert.match(main, /eightbitlab\.com\.blurview\.BlurView/);
   assert.match(main, /setupWith\(appBlurTarget/);
-  assert.match(main, /setBlurRadius\(26f\)/);
-  assert.match(main, /setBlurRadius\(34f\)/);
+  assert.match(main, /setBlurRadius\(30f\)/);
+  assert.match(main, /setBlurRadius\(36f\)/);
   assert.match(main, /navLens = new BlurView\(this\)/);
   assert.match(main, /showBackgroundSettings\(\)/);
   for (const action of ["getStationAdminData", "saveSchedules", "saveBanner", "setStationPassword", "getRecruitmentAdminData", "saveRecruitmentSettings", "updateRecruitmentApplicationStatus", "createStation", "saveStation", "deleteStation", "last_updated_map"]) assert.match(management, new RegExp(action));
@@ -186,13 +186,14 @@ test("native Liquid Glass overlays live content and native background picker is 
   const appearance = read("widget-apps/ios/App/NativeAppearancePickerView.swift");
   const gradle = read("widget-apps/android/app/build.gradle.kts");
   const project = read("widget-apps/ios/project.yml");
+  const extensionInfo = read("widget-apps/ios/WidgetExtension/Info.plist");
   assert.match(android, /private BlurView navLens/);
   assert.match(android, /navLens\.setupWith\(appBlurTarget/);
-  assert.match(android, /setBlurRadius\(34f\)/);
-  assert.match(android, /setOverlayColor\(0x54101010\)/);
-  assert.match(android, /new int\[\]\{0x6A3A3A3A, 0x58303030, 0x6A242424\}/);
-  assert.match(android, /new int\[\]\{0x70202020, 0x64171717, 0x76202020\}/);
-  assert.match(android, /new FrameLayout\.LayoutParams\(-1, dp\(88\), Gravity\.BOTTOM\)/);
+  assert.match(android, /setBlurRadius\(36f\)/);
+  assert.match(android, /setOverlayColor\(0x48101010\)/);
+  assert.match(android, /new int\[\]\{0x70474747, 0x5B303030, 0x70202020\}/);
+  assert.match(android, /new int\[\]\{0x78404040, 0x681F1F1F, 0x78262626\}/);
+  assert.match(android, /new FrameLayout\.LayoutParams\(-1, dp\(84\), Gravity\.BOTTOM\)/);
   assert.match(android, /appearanceButton\.setOnClickListener\(v -> showBackgroundSettings\(\)\)/);
   assert.match(android, /app_background_start/);
   assert.match(android, /BACKGROUND_PRESETS/);
@@ -206,6 +207,40 @@ test("native Liquid Glass overlays live content and native background picker is 
   assert.match(appearance, /ColorPicker\("Warna awal"/);
   assert.match(appearance, /ColorPicker\("Warna akhir"/);
   assert.match(appearance, /NativeBackgroundPreset\.all/);
-  assert.match(gradle, /versionName = "0\.6\.1"/);
-  assert.match(project, /MARKETING_VERSION: "0\.6\.1"/);
+  assert.match(gradle, /versionName = "0\.6\.4"/);
+  assert.match(project, /MARKETING_VERSION: "0\.6\.4"/);
+  assert.match(extensionInfo, /<key>CFBundleVersion<\/key><string>26<\/string>/);
+  assert.match(extensionInfo, /<key>CFBundleShortVersionString<\/key><string>0\.6\.4<\/string>/);
+});
+
+
+test("Director and Admin management section tabs scroll horizontally on narrow screens", () => {
+  const android = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeManagementScreen.java");
+  const ios = read("widget-apps/ios/App/NativeManagementViews.swift");
+  const workflow = read(".github/workflows/build-one-app.yml");
+  assert.match(workflow, /npm run check/);
+  assert.match(workflow, /find widget-apps\/ios -name/);
+  assert.match(android, /HorizontalScrollView horizontal = new HorizontalScrollView\(activity\)/);
+  assert.match(android, /setHorizontalScrollBarEnabled\(false\)/);
+  assert.match(android, /Navigasi panel dapat digeser mendatar/);
+  assert.match(ios, /ScrollView\(\.horizontal, showsIndicators: false\)/);
+  assert.match(ios, /ForEach\(availableSections, id: \\.self\)/);
+  assert.doesNotMatch(ios, /sectionDrag\(width:/);
+});
+
+
+test("release API configuration updates every native API client to one deployment host", () => {
+  const config = read("scripts/configure_widget_api.py");
+  const androidAdmin = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeAdminApi.java");
+  const iosAdmin = read("widget-apps/ios/App/NativeManagementAPI.swift");
+  assert.match(config, /NativeManagementAPI\.swift/);
+  assert.match(config, /NativeAdminApi\.java/);
+  assert.match(config, /def verify\(/);
+  assert.match(config, /--check/);
+  const shared = read("widget-apps/ios/Shared/WidgetSharedStore.swift");
+  const widgetHost = shared.match(/static let websiteURL = "https:\/\/([^"]+)"/)?.[1];
+  assert.ok(widgetHost, "iOS shared website URL must be configured");
+  const managementBase = `https://${widgetHost}/api`;
+  assert.ok(androidAdmin.includes(`private static final String API_BASE = "${managementBase}";`));
+  assert.ok(iosAdmin.includes(`static let baseURL = URL(string: "${managementBase}")!`));
 });

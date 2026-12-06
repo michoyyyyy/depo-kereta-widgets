@@ -30,7 +30,7 @@ function getSession(req) {
     throw Object.assign(new Error("Sesi admin kedaluwarsa."), { statusCode: 401 });
   }
   if (!session || !["zero", "master"].includes(session.role)) {
-    throw Object.assign(new Error("Hanya Admin atau Admin Zero yang dapat mempublikasikan."), { statusCode: 403 });
+    throw Object.assign(new Error("Hanya Admin atau Direktur yang dapat mempublikasikan."), { statusCode: 403 });
   }
   return session;
 }
