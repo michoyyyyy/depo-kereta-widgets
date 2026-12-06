@@ -79,6 +79,10 @@ extension Color {
 }
 
 struct StationDTO: Codable, Identifiable, Hashable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case id, code, name, shortName
+    }
+
     let id: String
     let code: String
     let name: String
@@ -101,6 +105,10 @@ struct StationDTO: Codable, Identifiable, Hashable, Sendable {
 }
 
 struct StationListResponse: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case ok, stations
+    }
+
     let ok: Bool?
     let stations: [StationDTO]
 
@@ -112,6 +120,10 @@ struct StationListResponse: Decodable {
 }
 
 struct WidgetPayload: Codable, Sendable {
+    private enum CodingKeys: String, CodingKey {
+        case ok, available, station, train, event
+    }
+
     let ok: Bool
     let available: Bool?
     let station: WidgetStation?
@@ -119,6 +131,10 @@ struct WidgetPayload: Codable, Sendable {
     let event: WidgetEvent?
 
     struct WidgetStation: Codable, Sendable {
+        private enum CodingKeys: String, CodingKey {
+            case id, code, name, shortName
+        }
+
         let id: String
         let code: String
         let name: String
@@ -138,6 +154,10 @@ struct WidgetPayload: Codable, Sendable {
     }
 
     struct WidgetTrain: Codable, Sendable {
+        private enum CodingKeys: String, CodingKey {
+            case no, name, relation, arrival, departure, status
+        }
+
         let no: String
         let name: String
         let relation: String
@@ -161,6 +181,10 @@ struct WidgetPayload: Codable, Sendable {
     }
 
     struct WidgetEvent: Codable, Sendable {
+        private enum CodingKeys: String, CodingKey {
+            case type, label, time, secondsRemaining, targetAt
+        }
+
         let type: String
         let label: String
         let time: String
