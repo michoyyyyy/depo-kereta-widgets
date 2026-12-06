@@ -10,8 +10,8 @@ android {
         applicationId = "id.depokereta.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.4.2"
+        versionCode = 12
+        versionName = "0.5.0"
         buildConfigField("String", "WIDGET_API_BASE", "\"https://depo-kereta.vercel.app/api/widget\"")
     }
 

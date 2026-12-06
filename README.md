@@ -1,5 +1,5 @@
-# Depo Kereta One App
+# Depo Kereta One App — Native Standalone v0.5.0
 
-See [README-ID.md](README-ID.md) for the complete Indonesian setup, architecture, build, and platform notes.
+Native-first Android and iOS apps with bundled home-screen widgets. The installed app UI does not embed the website.
 
-This project combines the Depo Kereta website portal and native Android/iOS widgets into one installable application per platform.
+See [README-ID.md](README-ID.md) for Indonesian architecture, setup, build, widget, and platform limitations.

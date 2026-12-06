@@ -69,21 +69,30 @@ java_root = android / "java/id/depokereta/widget"
 store_java = (java_root / "WidgetDataStore.java").read_text(encoding="utf-8")
 config_java = (java_root / "WidgetConfigActivity.java").read_text(encoding="utf-8")
 main_java = (java_root / "MainActivity.java").read_text(encoding="utf-8")
-control_java = (java_root / "WidgetControlActivity.java").read_text(encoding="utf-8")
 renderer_java = (java_root / "WidgetRenderer.java").read_text(encoding="utf-8")
 boot_java = (java_root / "WidgetBootReceiver.java").read_text(encoding="utf-8")
 require("downloadAllStations" in store_java and all(x in store_java for x in ('"next"', '"arrival"', '"departure"')),
         "Android full multi-station offline downloader is missing")
 require("offline_stations" in config_java and "loadCachedStations" in config_java,
         "Android widget configuration must load station list from local cache")
-require("renderThemeGrid" in control_java and "putString(\"theme\"" in control_java,
-        "Android persistent gradient theme picker is missing")
-require("setFillViewport(true)" in control_java and "R.drawable.app_background" in control_java,
-        "Android widget/offline control screen must fill the full viewport with its gradient background")
-require("WebView" in main_java and "https://depo-kereta.vercel.app/" in main_java,
-        "Android unified app must provide the Depo Kereta website portal")
-require("WidgetControlActivity" in main_java,
-        "Android unified app must open the native widget/offline center")
+admin_api_java = (java_root / "NativeAdminApi.java").read_text(encoding="utf-8")
+manifest_text = manifest.read_text(encoding="utf-8")
+require(all(label in main_java for label in ("Dashboard", "Stasiun", "Admin", "Direktur")),
+        "Android native app must expose the four requested native navigation tabs")
+require("WebView" not in main_java and "https://depo-kereta.vercel.app/" not in main_java,
+        "Android main app must not be a website WebView wrapper")
+require("NativeAdminApi.login" in main_java and "NativeAdminApi.runAction" in main_java,
+        "Android native Admin/Director screens must use the secure server-side management API")
+require("requestExactAlarmAccess" in main_java and "canScheduleExactAlarms" in main_java,
+        "Android native dashboard must provide exact-alarm setup without a separate widget center")
+require("WidgetControlActivity" not in manifest_text and not (java_root / "WidgetControlActivity.java").exists(),
+        "The separate Widget & Offline Center activity must be removed from the standalone app")
+require(all((android / f"res/drawable/ic_nav_{name}.xml").exists() for name in ("dashboard", "station", "admin", "director")),
+        "Android native navigation must include its four vector icons")
+require("ImageView glyph" in main_java and "R.drawable.ic_nav_dashboard" in main_java,
+        "Android native navigation should use vector icon resources, not text glyphs")
+require(".TrainWidgetProvider" in manifest_text and ".WidgetBoundaryReceiver" in manifest_text,
+        "Android APK must bundle its native Home Screen widget and local boundary alarm receiver")
 require((android / "res/drawable/app_background.xml").exists(),
         "Android full-screen app background drawable is missing")
 require((android / "res/mipmap-xxxhdpi/ic_launcher.png").exists() and (ROOT / "assets/logo/depo-kereta-logo-1024.png").exists(),
@@ -117,7 +126,8 @@ for plist in plist_paths:
 swift_widget = (ios / "WidgetExtension/DepoKeretaWidget.swift").read_text(encoding="utf-8")
 swift_shared = (ios / "Shared/WidgetSharedStore.swift").read_text(encoding="utf-8")
 swift_app = (ios / "App/DepoKeretaWidgetApp.swift").read_text(encoding="utf-8")
-swift_portal = (ios / "App/DepoPortalView.swift").read_text(encoding="utf-8")
+swift_native = (ios / "App/NativeAppViews.swift").read_text(encoding="utf-8")
+swift_management = (ios / "App/NativeManagementAPI.swift").read_text(encoding="utf-8")
 require(all(x in swift_widget for x in (".accessoryRectangular", ".accessoryCircular", ".accessoryInline")),
         "iOS Lock Screen accessory families are incomplete")
 require("withFractionalSeconds" in swift_shared and "parseDate" in swift_shared,
@@ -132,14 +142,20 @@ require("Button(intent: DownloadOfflineStationsIntent())" in swift_widget,
         "iOS Home Screen widgets need a visible offline download action")
 require("return UserDefaults.standard" in swift_shared,
         "iOS extension needs a persistent local fallback when App Group is unavailable")
-require("hasSharedContainer" in swift_app,
-        "iOS companion app must explain whether App Group sharing is active")
-require("TabView" in swift_app and "DepoPortalView" in swift_app and "OfflineManagerView" in swift_app,
-        "iOS unified app must combine the portal and native widget settings in one app")
-require("WKWebView" in swift_portal and "depo-kereta.vercel.app" in swift_portal,
-        "iOS unified app must include the Depo Kereta website portal")
-require("maxHeight: .infinity" in swift_app and "maxWidth: .infinity" in swift_app,
-        "iOS app root/scroll view must expand to the available screen size")
+require("hasSharedContainer" in swift_shared,
+        "iOS app and WidgetKit must share the configured App Group store")
+require(all(label in swift_native for label in ("Dashboard", "Stasiun", "Admin", "Direktur")),
+        "iOS native app must expose the four requested native navigation tabs")
+require("WKWebView" not in swift_app + swift_native and "DepoPortalView" not in swift_app + swift_native,
+        "iOS main app must not embed the website in WKWebView")
+require("NativeManagementAPI.login" in swift_native and "NativeManagementAPI.run" in swift_native,
+        "iOS native Admin/Director screens must use the server-side management API")
+require("GlassEffectContainer" in swift_native and ".glassEffect(" in swift_native and "#available(iOS 26.0, *)" in swift_native,
+        "iOS 26 native navbar must use the real SwiftUI Liquid Glass API with availability gating")
+require(".ultraThinMaterial" in swift_native,
+        "iOS versions before iOS 26 must have a native material fallback for the glass navbar")
+require("TimelineView(.periodic(from: .now, by: 1))" in swift_native and "scheduleCard(at: clock.date)" in swift_native,
+        "iOS native dashboard must re-evaluate the full train card every second, not only the digits")
 require(re.search(r"(?m)^\s*@main\s*$\n\s*struct\s+DepoKeretaWidgetApp\s*:\s*App\b", swift_app) is not None,
         "iOS companion app entry point @main is missing")
 require("diagnostic" in swift_widget and "decodePayloadLenient" in swift_shared,
@@ -186,5 +202,5 @@ if errors:
     raise SystemExit(1)
 
 print("Depo Kereta Widget source validation passed.")
-print("Android: responsive Home/optional Keyguard layouts, full-viewport app screen, 23 persistent themes, full multi-station offline cache, boot restore, app logo.")
-print("iOS: full-screen launch configuration, Small/Medium/Large + 3 Lock Screen families, route-only display, resilient API decoder/diagnostics, extension-local offline download, app icon.")
+print("Android: native four-tab shell, standalone Home Screen widget, exact-alarm setup, 23 shared palette presets, local cache and boot restore.")
+print("iOS: native four-tab SwiftUI shell, iOS 26 Liquid Glass navbar with fallback, bundled WidgetKit extension, local cache and app icon.")

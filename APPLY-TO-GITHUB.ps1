@@ -1,7 +1,12 @@
 $ErrorActionPreference = "Stop"
 
-# Run this script from the extracted Depo-Kereta-OneApp-v0.4.2 folder.
-$Source = (Resolve-Path $PSScriptRoot).Path
+# Run this script from the extracted Depo-Kereta-OneApp-v0.5.0 folder.
+$SourceCandidate = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($SourceCandidate)) {
+    # Also works if the script text is pasted into PowerShell from the extracted source folder.
+    $SourceCandidate = (Get-Location).Path
+}
+$Source = (Resolve-Path $SourceCandidate).Path
 $Required = @(
     ".github\workflows\build-one-app.yml",
     "website\index.html",
@@ -44,14 +49,21 @@ if ($Repo -eq $Source) {
 Write-Host "SOURCE : $Source" -ForegroundColor Cyan
 Write-Host "REPO   : $Repo" -ForegroundColor Cyan
 Write-Host ""
-Write-Host "PERHATIAN: /MIR akan menyamakan seluruh file repository dengan paket ini." -ForegroundColor Yellow
-Write-Host "Folder .git dan pengaturan GitHub Secrets/Variables tidak dihapus." -ForegroundColor Yellow
+Write-Host "PERHATIAN: /MIR akan menyamakan source repository dengan paket ini." -ForegroundColor Yellow
+Write-Host "Folder .git, .vercel, node_modules, dan file .env lokal dipertahankan." -ForegroundColor Yellow
+Write-Host "GitHub Secrets/Variables tetap tersimpan di akun GitHub dan tidak disentuh." -ForegroundColor Yellow
 $Confirm = Read-Host "Ketik GANTI untuk melanjutkan"
 if ($Confirm -cne "GANTI") {
     throw "Dibatalkan oleh pengguna."
 }
 
-robocopy $Source $Repo /MIR /XD (Join-Path $Repo ".git") /R:2 /W:2
+$ExcludeDirs = @(
+    (Join-Path $Repo ".git"),
+    (Join-Path $Repo ".vercel"),
+    (Join-Path $Repo "node_modules"),
+    (Join-Path $Repo "website\node_modules")
+)
+robocopy $Source $Repo /MIR /XD $ExcludeDirs /XF ".env" ".env.local" "website\.env" "website\.env.local" /R:2 /W:2
 if ($LASTEXITCODE -ge 8) {
     throw "Robocopy gagal dengan kode $LASTEXITCODE."
 }
@@ -69,7 +81,7 @@ if ($LASTEXITCODE -gt 1) {
 }
 
 if ($HasChanges) {
-    git commit -m "Fix automatic train widget transitions v0.4.2"
+    git commit -m "Build native-first Depo Kereta One App v0.5.0"
     if ($LASTEXITCODE -ne 0) {
         throw "git commit gagal. Periksa identitas Git atau perubahan yang belum terselesaikan."
     }
@@ -87,5 +99,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ""
-Write-Host "BERHASIL: source Depo Kereta One App v0.4.2 sudah dikirim ke GitHub." -ForegroundColor Green
+Write-Host "BERHASIL: source Depo Kereta One App v0.5.0 sudah dikirim ke GitHub." -ForegroundColor Green
 Write-Host "Berikutnya: GitHub -> Actions -> Build Depo Kereta One App -> Run workflow." -ForegroundColor Green

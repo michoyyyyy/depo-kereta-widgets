@@ -43,29 +43,30 @@ enum WidgetTheme: String, AppEnum, CaseIterable, Codable, Hashable, Sendable {
 
     var colors: [Color] {
         switch self {
-        case .systemDefault, .violet: return [Color(hex: 0x292145), Color(hex: 0x694579)]
-        case .midnight: return [Color(hex: 0x152033), Color(hex: 0x2E4566)]
-        case .deepNavy: return [Color(hex: 0x101B38), Color(hex: 0x263E7A)]
-        case .ocean: return [Color(hex: 0x103340), Color(hex: 0x087A8A)]
-        case .blueCurrent: return [Color(hex: 0x103C4C), Color(hex: 0x117F91)]
-        case .teal: return [Color(hex: 0x10433F), Color(hex: 0x187C72)]
-        case .jade: return [Color(hex: 0x174A48), Color(hex: 0x2D8177)]
-        case .forest: return [Color(hex: 0x233A2B), Color(hex: 0x466A43)]
-        case .olive: return [Color(hex: 0x3A3D25), Color(hex: 0x777746)]
-        case .indigo: return [Color(hex: 0x28234E), Color(hex: 0x51468B)]
-        case .cobalt: return [Color(hex: 0x17385D), Color(hex: 0x2767A5)]
-        case .plum: return [Color(hex: 0x3D2439), Color(hex: 0x7E4168)]
-        case .rose: return [Color(hex: 0x482C40), Color(hex: 0xA05270)]
-        case .burgundy: return [Color(hex: 0x431F31), Color(hex: 0x772D48)]
-        case .ember: return [Color(hex: 0x4A2A20), Color(hex: 0xA4512E)]
-        case .terracotta: return [Color(hex: 0x503324), Color(hex: 0x986344)]
-        case .amber: return [Color(hex: 0x4B351B), Color(hex: 0x9C7135)]
-        case .cocoa: return [Color(hex: 0x3D2D26), Color(hex: 0x77553E)]
-        case .graphite: return [Color(hex: 0x202833), Color(hex: 0x566373)]
-        case .steel: return [Color(hex: 0x213847), Color(hex: 0x456D86)]
-        case .arctic: return [Color(hex: 0x193C4A), Color(hex: 0x4C8B9F)]
-        case .aurora: return [Color(hex: 0x1C3C3D), Color(hex: 0x4A817B)]
-        case .sakura: return [Color(hex: 0x4A3047), Color(hex: 0x986080)]
+        case .systemDefault: return [Color(hex: 0x101827), Color(hex: 0x2D4566)]
+        case .midnight: return [Color(hex: 0x101827), Color(hex: 0x2D4566)]
+        case .violet: return [Color(hex: 0x281B42), Color(hex: 0x624582)]
+        case .deepNavy: return [Color(hex: 0x101A3B), Color(hex: 0x293F78)]
+        case .ocean: return [Color(hex: 0x082B3B), Color(hex: 0x176B84)]
+        case .blueCurrent: return [Color(hex: 0x0B2937), Color(hex: 0x237D8B)]
+        case .teal: return [Color(hex: 0x0B302B), Color(hex: 0x1C6A61)]
+        case .jade: return [Color(hex: 0x102B32), Color(hex: 0x286B65)]
+        case .forest: return [Color(hex: 0x10291F), Color(hex: 0x3B6040)]
+        case .olive: return [Color(hex: 0x252D1B), Color(hex: 0x66663C)]
+        case .indigo: return [Color(hex: 0x171C43), Color(hex: 0x45417D)]
+        case .cobalt: return [Color(hex: 0x10294B), Color(hex: 0x2A5FA0)]
+        case .plum: return [Color(hex: 0x32192F), Color(hex: 0x7C426B)]
+        case .rose: return [Color(hex: 0x351E30), Color(hex: 0x8D4964)]
+        case .burgundy: return [Color(hex: 0x2C1724), Color(hex: 0x713449)]
+        case .ember: return [Color(hex: 0x3A1D17), Color(hex: 0xA05231)]
+        case .terracotta: return [Color(hex: 0x3C241B), Color(hex: 0x8F5B3E)]
+        case .amber: return [Color(hex: 0x392813), Color(hex: 0x89622D)]
+        case .cocoa: return [Color(hex: 0x302018), Color(hex: 0x76533C)]
+        case .graphite: return [Color(hex: 0x171F2B), Color(hex: 0x4D5A6B)]
+        case .steel: return [Color(hex: 0x172A3A), Color(hex: 0x456780)]
+        case .arctic: return [Color(hex: 0x153147), Color(hex: 0x477B95)]
+        case .aurora: return [Color(hex: 0x102B36), Color(hex: 0x37656B)]
+        case .sakura: return [Color(hex: 0x382033), Color(hex: 0x805878)]
         }
     }
 }
@@ -529,8 +530,8 @@ enum WidgetSharedStore {
     }
     static func setDefaultTheme(_ theme: WidgetTheme) { defaults?.set(theme.rawValue, forKey: "depo.widget.theme.v1") }
     static func defaultTheme() -> WidgetTheme {
-        guard let raw = defaults?.string(forKey: "depo.widget.theme.v1"), let theme = WidgetTheme(rawValue: raw) else { return .violet }
-        return theme == .systemDefault ? .violet : theme
+        guard let raw = defaults?.string(forKey: "depo.widget.theme.v1"), let theme = WidgetTheme(rawValue: raw) else { return .midnight }
+        return theme == .systemDefault ? .midnight : theme
     }
 
     static func parseDate(_ value: String) -> Date? {

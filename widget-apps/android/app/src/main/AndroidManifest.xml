@@ -19,21 +19,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity
-            android:name=".WidgetControlActivity"
-            android:exported="false"
-            android:label="Widget &amp; Offline Center"
-            android:theme="@style/AppTheme" />
-        <activity
-            android:name=".WidgetConfigActivity"
-            android:exported="true"
-            android:label="Atur Widget Depo Kereta"
-            android:theme="@style/AppTheme">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
-        <receiver
+<receiver
             android:name=".TrainWidgetProvider"
             android:exported="true"
             android:label="Depo Kereta · Kereta Berikutnya">

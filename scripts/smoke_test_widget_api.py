@@ -13,7 +13,7 @@ def get_json(url: str) -> dict:
         headers={
             "Accept": "application/json",
             "Cache-Control": "no-cache",
-            "User-Agent": "DepoKeretaWidget-CI/0.4.2",
+            "User-Agent": "DepoKeretaOneApp-CI/0.5.0",
         },
     )
     with urlopen(request, timeout=18) as response:
@@ -55,7 +55,7 @@ def main() -> int:
         timeline = payload.get("timeline")
         if not isinstance(timeline, list):
             raise RuntimeError(
-                f"{event}: API has no timeline array. Deploy website/api/widget.js v0.4.2+ "
+                f"{event}: API has no timeline array. Deploy website/api/widget.js with timeline support (v0.4.2 or newer) "
                 "before building the native app."
             )
         if len(timeline) > 32:

@@ -1,70 +1,78 @@
-# Depo Kereta — One App (Android + iOS) · v0.4.2
+# Depo Kereta One App — Native Standalone · v0.5.0
 
-**Satu aplikasi untuk portal Depo Kereta dan widget native.** Pengguna cukup memasang satu APK Android atau satu IPA iOS. Widget tetap didaftarkan oleh sistem operasi dari paket aplikasi yang sama.
+**Depo Kereta One App v0.5.0 mengubah aplikasi terpasang menjadi aplikasi native-first.** Android tidak lagi membuka website melalui WebView, dan iOS tidak lagi menggunakan WKWebView sebagai layar utama. Pengguna memasang satu APK Android atau satu IPA iOS; widget Home Screen/Lock Screen dibundel bersama aplikasi yang sama.
 
-## Isi paket
+## Struktur paket
 
-- `website/` — source website Depo Kereta, API Vercel, service worker, halaman status/monitoring/notifikasi, skrip backup, migrasi SQL, dan test. Folder ini tetap dapat dideploy ke Vercel secara terpisah.
-- `widget-apps/android/` — satu aplikasi Android berisi portal WebView, Widget & Offline Center native, serta Android App Widget/Keyguard provider.
-- `widget-apps/ios/` — satu aplikasi SwiftUI berisi tab Portal dan Widget & Offline Center, plus WidgetKit Extension di dalam bundle aplikasi yang sama.
-- `discord-bot/` — source bot Discord yang tetap dipertahankan terpisah; bot bukan proses yang dijalankan di dalam APK/IPA.
-- `scripts/` — konfigurasi endpoint widget, smoke test API, dan validasi native source.
-- `.github/workflows/build-one-app.yml` — workflow untuk membangun APK dan IPA unsigned.
-- `VALIDATION-v0.4.2.md` — hasil pemeriksaan source dan batas pengujian yang belum dilakukan.
+- `widget-apps/android/` — aplikasi Android native Java dengan empat tab Dashboard, Stasiun, Admin, dan Direktur; Android AppWidget, konfigurasi widget sistem, cache lokal, penerima alarm transisi jadwal, pemulihan setelah restart, dan 23 tema latar.
+- `widget-apps/ios/` — aplikasi native SwiftUI dengan empat tab yang sama; navbar Liquid Glass asli melalui SwiftUI pada iOS 26+, fallback `.ultraThinMaterial` pada iOS 17–25, dan WidgetKit Extension yang disematkan ke dalam aplikasi.
+- `website/` — website tetap menjadi portal pengelolaan berbasis browser dan menyediakan API Vercel/Supabase. Website **tidak ditanam sebagai layar aplikasi**.
+- `discord-bot/` — source bot Discord yang tetap terpisah dari aplikasi.
+- `scripts/` — konfigurasi endpoint build, smoke test API, dan validasi source native.
+- `.github/workflows/build-one-app.yml` — workflow build APK Android dan IPA iOS unsigned.
 
-## Alur aplikasi
+## Pengalaman aplikasi native
 
-1. Saat aplikasi dibuka, tab/halaman Portal memuat `https://depo-kereta.vercel.app/`.
-2. Pusat Widget & Offline memakai komponen native yang sama seperti versi widget sebelumnya.
-3. Widget Android dan WidgetKit iOS tetap native, bukan gambar atau webview di Home Screen.
-4. Widget mengambil jadwal dari endpoint publik `https://depo-kereta.vercel.app/api/widget`.
-5. Tema, pilihan stasiun, dan cache widget disimpan melalui storage native yang sudah ada.
+1. **Dashboard** menampilkan stasiun terpilih, kereta aktif, status kedatangan/keberangkatan/melintas, countdown, dan transisi jadwal berikutnya.
+2. **Stasiun** menyediakan pencarian dan pemilihan stasiun dari daftar API yang tersimpan di cache lokal.
+3. **Admin** dan **Direktur** menggunakan form login native dan memanggil endpoint manajemen server secara langsung. Token sesi disimpan di memori aplikasi dan otorisasi tetap divalidasi server.
+4. **Widget** tidak memerlukan aplikasi/widget center terpisah. Android AppWidget provider berada di APK yang sama; iOS WidgetKit Extension berada di IPA yang sama. Pengguna menambahkan widget dari galeri widget sistem operasi.
+5. Navbar aplikasi memiliki empat menu: Dashboard, Stasiun, Admin, dan Direktur. Tidak ada tab Portal, Pusat, atau Widget & Offline Center.
 
-## Catatan koneksi dan offline
+### Batas fungsi Admin/Direktur pada v0.5.0
 
-- Portal aplikasi saat ini menggunakan domain produksi Vercel, bukan menyalin seluruh backend ke perangkat. Portal perlu koneksi pada pemuatan awal; cache/service worker website dapat membantu menyediakan halaman yang pernah dikunjungi, tetapi paket ini tidak menjanjikan seluruh fungsi website berjalan 100% offline di WebView.
-- Offline multi-stasiun widget bekerja setelah pengguna mengunduh data ketika online. Cache saat ini adalah snapshot kartu Berikutnya/Kedatangan/Keberangkatan per stasiun, bukan seluruh tabel jadwal harian.
-- API widget sekarang mengirim urutan hingga 32 perubahan jadwal ke depan (maksimal 24 jam): kedatangan, keberangkatan kereta yang sama, lalu jadwal berikutnya. Widget iOS juga memilih snapshot terakhir yang sudah berlaku ketika timeline diminta ulang, sehingga respons API/CDN yang sedikit tertinggal tidak membuat kartu lama tampil sampai batas berikutnya. Urutan disiapkan di server agar pergantian tahap tidak perlu menunggu permintaan jaringan baru pada detik countdown selesai.
-- Android memakai `AlarmManager` untuk membaca urutan lokal dan mengganti kartu pada batas jadwal. Setelah memasang versi ini, buka **Widget & Offline Center** satu kali untuk menyegarkan cache dan, demi ketepatan terbaik, pilih **Aktifkan pergantian jadwal lebih presisi** lalu izinkan **Alarm & pengingat** untuk Depo Kereta. Setelah konfigurasi awal itu, widget tidak perlu dibuka setiap countdown selesai. Tanpa izin ini Android memakai alarm perkiraan; mode Doze/hemat baterai tetap dapat menunda alarm sistem.
-- iOS memasukkan beberapa keadaan jadwal berikutnya ke timeline WidgetKit. WidgetKit yang mengatur kapan tampilan ditayangkan dan dapat menunda entri; aplikasi tidak dapat memaksa iOS memperbarui widget tepat pada detik tertentu. Perpindahan berjarak sangat dekat juga tunduk pada kebijakan refresh WidgetKit.
-- Ketika perangkat offline, Android/iOS tetap dapat berganti menggunakan entri yang sudah tersimpan. Setelah urutan lokal habis atau jadwal berubah di server, sinkronisasi terbaru memerlukan koneksi internet. Cache offline bukan pengganti seluruh tabel jadwal harian.
-- Web Push dari website di dalam WebView tidak dijamin tersedia seperti Safari/Chrome biasa. Push native APNs/FCM dapat ditambahkan sebagai langkah terpisah bila dibutuhkan.
-- Lock Screen iOS memakai keluarga aksesori WidgetKit. Kategori Keyguard Android hanya muncul pada perangkat/launcher yang mendukung widget Lock Screen pihak ketiga.
+Layar Admin dan Direktur saat ini sudah native dan tidak memuat website, tetapi antarmuka operasi masih berupa pemilih aksi dan editor payload JSON untuk endpoint yang didukung. Ini **belum setara secara visual maupun kemudahan pakai dengan seluruh formulir Admin/Direktur di website**. Validasi role dan izin tetap dilakukan oleh server. Migrasi setiap formulir pengelolaan website menjadi formulir native yang terstruktur merupakan pekerjaan lanjutan; jangan menganggap semua layar admin website sudah dipindahkan 1:1 pada versi ini.
 
-## Prasyarat build
+## Widget dan countdown
+
+- API produksi `https://depo-kereta.vercel.app/api/widget` mengirim snapshot timeline jadwal yang telah disiapkan server, termasuk perpindahan kedatangan ke keberangkatan untuk kereta yang sama dan kereta berikutnya.
+- Dashboard Android dan iOS menggunakan timeline lokal untuk menentukan keadaan kereta yang berlaku. Dashboard native menghitung ulang kartu jadwal setiap detik; ketika batas `displayAt` lewat, nama kereta dan label status ikut berpindah, bukan hanya angka countdown.
+- Android memakai `AlarmManager` dan `WidgetBoundaryReceiver` untuk mengganti snapshot widget dari cache lokal tanpa meminta jaringan pada detik transisi. Pada Android 12+, izin **Alarm & pengingat** membantu penjadwalan yang lebih presisi. Tanpa akses alarm presisi, Android dapat memakai alarm perkiraan; mode hemat baterai/Doze tetap dapat menunda pemicu.
+- iOS menyertakan beberapa snapshot ke timeline WidgetKit. WidgetKit mengendalikan waktu render dan Apple dapat menunda refresh; aplikasi tidak dapat menjamin pembaruan widget tepat pada detik yang ditentukan.
+- Saat offline, aplikasi/widget menggunakan cache yang sudah tersimpan. Data terbaru, daftar stasiun terbaru, dan tindakan Admin/Direktur membutuhkan koneksi ke API/Supabase. **Standalone berarti UI aplikasi native tidak bergantung pada website, bukan berarti seluruh data/backend tertanam offline di APK/IPA.**
+
+## Tema/background
+
+Aplikasi native menyediakan 23 preset warna yang mengikuti keluarga preset website. Pilihan tema disimpan lokal di Android atau App Group iOS dan diterapkan ke layar aplikasi serta widget. Catatan penting: pengaturan background website saat ini disimpan di `localStorage` browser, jadi perubahan di website tidak otomatis tersinkron ke APK/IPA. Pilih tema di aplikasi native untuk mengubah tampilan aplikasi dan widget pada perangkat itu.
+
+## Liquid Glass dan fallback
+
+- iOS 26+: navbar menggunakan API SwiftUI `GlassEffectContainer` dan `.glassEffect(..., in: Capsule())`.
+- iOS 17–25: navbar memakai material native `.ultraThinMaterial` sebagai fallback.
+- Android: navbar dibuat sebagai komponen View native dengan kapsul translucent, lapisan highlight/rim, selected glass lens, dan elevation. Ini adalah **gaya kaca native Android**, bukan API Liquid Glass Apple yang eksklusif untuk iOS.
+
+## API dan konfigurasi build
+
+GitHub Actions variable yang diperlukan:
+
+- `DEPO_WIDGET_API_BASE` = `https://depo-kereta.vercel.app/api/widget`
+
+Endpoint Production harus dapat diakses oleh aplikasi tanpa Vercel Deployment Protection interaktif. Smoke test build akan memeriksa bahwa respons API memiliki `timeline` berupa array sebelum build native berjalan. Jangan menanam Supabase service-role key atau secret server ke APK/IPA.
+
+## Build melalui GitHub Actions
+
+1. Cadangkan perubahan lokal/repository terlebih dahulu. Ekstrak ZIP ini di folder terpisah.
+2. Dari folder hasil ekstrak, jalankan PowerShell: `powershell -ExecutionPolicy Bypass -File .\APPLY-TO-GITHUB.ps1`. Skrip akan menyamakan source paket ke folder repository `.git` yang dipilih, lalu commit dan push. Skrip mempertahankan folder `.git`, `.vercel`, `node_modules`, dan file `.env` lokal. Periksa folder repository sebelum mengetik `GANTI`; file source lain yang tidak ada di paket dapat terhapus karena proses mirror.
+3. Pastikan `DEPO_WIDGET_API_BASE` ada di GitHub → Settings → Secrets and variables → Actions → Variables.
+4. Buka Actions → **Build Depo Kereta One App** → Run workflow.
+5. Unduh artifact:
+   - `depo-kereta-oneapp-android-apk` — APK debug untuk instalasi/uji Android.
+   - `depo-kereta-oneapp-ios-unsigned-ipa` — IPA unsigned untuk ditandatangani dengan provisioning profile/sertifikat yang sesuai sebelum instalasi.
+
+## Build website/Vercel
+
+Website tetap dideploy terpisah melalui Vercel dan dapat diperbarui lewat VS Code dengan `vercel --prod` sesuai konfigurasi project. Root Directory project Vercel harus `website`. Aplikasi native tidak memuat halaman website; aplikasi mengakses API widget dan API manajemen secara langsung.
+
+## Persyaratan build
 
 - Android: JDK 17, Android SDK Platform 35, Build Tools 35.0.0, Gradle 8.9.
-- iOS: macOS dengan Xcode 16.4 atau kompatibel, XcodeGen, dan toolchain Swift.
-- Vercel: domain produksi tetap mengarah ke project website yang menyediakan `/api/widget`.
+- iOS: macOS hosted runner `macos-26`, Xcode 26 atau lebih baru yang tersedia pada runner, Swift 6.2+, dan XcodeGen. Target deployment minimum iOS 17.
+- iOS App Group: `group.id.depokereta.widget` diperlukan untuk berbagi cache/pengaturan antara aplikasi dan WidgetKit Extension. Bundle ID/App Group harus disesuaikan dengan akun Apple Developer saat signing/distribusi.
 
-## Bangun lewat GitHub Actions
+## Validasi yang telah dilakukan pada source paket
 
-1. Ekstrak ZIP ke folder terpisah. Buka PowerShell dari folder hasil ekstrak, lalu jalankan `powershell -ExecutionPolicy Bypass -File .\APPLY-TO-GITHUB.ps1`. Skrip akan mencari folder hasil `git clone`, meminta konfirmasi `GANTI`, menyinkronkan seluruh source, lalu melakukan commit dan push. Folder `.git` tetap dipertahankan.
-2. Alternatifnya, unggah isi ZIP ke repository GitHub secara manual. Pastikan folder tersembunyi `.github` ikut terunggah.
-3. Pastikan commit sudah ter-deploy di Vercel dan deployment berstatus **Ready**. Project Vercel harus memakai Root Directory `website/`; bila Vercel tidak terhubung ke repository, deploy folder `website/` secara manual terlebih dahulu.
-4. Di GitHub → **Settings → Secrets and variables → Actions → Variables**, buat/update variable:
-   - `DEPO_WIDGET_API_BASE` = `https://depo-kereta.vercel.app/api/widget`
-5. Buka **Actions → Build Depo Kereta One App → Run workflow**. Smoke test akan menggagalkan build bila endpoint produksi belum mengirim array `timeline`.
-6. Jika seluruh job lolos, ambil artifacts:
-   - `depo-kereta-oneapp-android-apk` — APK debug untuk instalasi/pengujian Android.
-   - `depo-kereta-oneapp-ios-unsigned-ipa` — IPA unsigned; harus ditandatangani dengan sertifikat/provisioning profile yang sesuai sebelum dipasang.
-
-GitHub Secrets dan Variables tidak berada di source ZIP sehingga tidak ikut terhapus ketika repository disinkronkan.
-
-## Bangun/deploy website secara terpisah
-
-Website tetap merupakan project Vercel terpisah. Set **Vercel Root Directory** ke `website/`. Pastikan seluruh environment variables Supabase, Admin, Push, Analytics, dan email yang diperlukan tetap diset pada project Vercel. Jangan memasukkan secret server ke build Android/iOS.
-
-Paket source ini menyertakan `package.json`, `vercel.json`, dan `manifest.json` di folder website. Pertahankan ketiganya saat menyalin source ke repository dan pastikan Root Directory Vercel tetap `website/`.
-
-## iOS App Group
-
-Kedua target iOS menggunakan App Group `group.id.depokereta.widget`. Agar pengaturan aplikasi dapat dibagikan langsung dengan Widget Extension, App Group tersebut harus diaktifkan pada App ID dan provisioning profile Apple yang digunakan untuk signing. Tanpa entitlement tersebut, fallback storage lokal/per-widget tetap dipakai sesuai implementasi saat ini.
-
-## Status pengujian paket ini
-
-- Node.js website/API dan native integration tests: **65/65 lulus**.
-- Validasi struktur Android XML, iOS plist/entitlements, aset, workflow, dan widget: lulus.
-- Swift source parsing dan Python smoke-test script syntax: lulus.
-- Smoke test ke API Vercel produksi belum dapat dijalankan dari lingkungan pengerjaan ini; workflow GitHub Actions akan memeriksa properti `timeline` sebelum build.
-- Xcode build aktual dan Android Gradle build aktual belum dijalankan di sini. Jalankan workflow GitHub Actions untuk build kedua platform dan unduh artefaknya.
+- Website/API dan native integration tests: 65/65 lulus.
+- Python native source validator: lulus.
+- Android XML/resource/manifest validation: lulus.
+- Swift syntax parse: lulus.
+- Build APK Gradle aktual dan build Xcode/IPA aktual belum dijalankan di lingkungan penyusunan paket ini. Jalankan GitHub Actions untuk menghasilkan dan menguji artifact di runner resmi masing-masing platform.

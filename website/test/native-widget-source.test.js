@@ -43,27 +43,33 @@ test("native widgets use the public widget endpoint without embedding backend cr
   assert.doesNotMatch(android + ios, /SUPABASE_SECRET_KEY|VAPID_PRIVATE_KEY|CRON_SECRET/);
 });
 
-test("Android installation contains the website portal and native widget center in one app", () => {
+test("Android APK is a native-first app with four tabs and a bundled widget", () => {
   const main = read("widget-apps/android/app/src/main/java/id/depokereta/widget/MainActivity.java");
+  const adminApi = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeAdminApi.java");
   const manifest = read("widget-apps/android/app/src/main/AndroidManifest.xml");
-  const control = read("widget-apps/android/app/src/main/java/id/depokereta/widget/WidgetControlActivity.java");
-  assert.match(main, /WebView/);
-  assert.match(main, /https:\/\/depo-kereta\.vercel\.app\//);
-  assert.match(main, /new Intent\(this, WidgetControlActivity\.class\)/);
+  assert.doesNotMatch(main, /WebView|https:\/\/depo-kereta\.vercel\.app\//);
+  for (const label of ["Dashboard", "Stasiun", "Admin", "Direktur"]) assert.match(main, new RegExp(label));
+  assert.match(main, /NativeAdminApi\.login/);
+  assert.match(main, /requestExactAlarmAccess/);
   assert.match(manifest, /\.TrainWidgetProvider/);
-  assert.match(manifest, /\.WidgetControlActivity/);
-  assert.match(control, /renderThemeGrid/);
+  assert.match(manifest, /\.WidgetBoundaryReceiver/);
+  assert.doesNotMatch(manifest, /WidgetControlActivity/);
+  assert.match(adminApi, /Authorization/);
 });
 
-test("iOS installation contains the website portal and WidgetKit in one app bundle", () => {
+test("iOS IPA is a native-first app with four tabs, real Liquid Glass and bundled WidgetKit", () => {
   const app = read("widget-apps/ios/App/DepoKeretaWidgetApp.swift");
-  const portal = read("widget-apps/ios/App/DepoPortalView.swift");
+  const native = read("widget-apps/ios/App/NativeAppViews.swift");
+  const management = read("widget-apps/ios/App/NativeManagementAPI.swift");
   const project = read("widget-apps/ios/project.yml");
-  assert.match(app, /TabView/);
-  assert.match(app, /DepoPortalView/);
-  assert.match(app, /OfflineManagerView/);
-  assert.match(portal, /WKWebView/);
-  assert.match(portal, /depo-kereta\.vercel\.app/);
+  assert.match(app, /NativeRootView/);
+  assert.doesNotMatch(app + native, /WKWebView|DepoPortalView|OfflineManagerView/);
+  for (const label of ["Dashboard", "Stasiun", "Admin", "Direktur"]) assert.match(native, new RegExp(label));
+  assert.match(native, /GlassEffectContainer/);
+  assert.match(native, /\.glassEffect\(/);
+  assert.match(native, /#available\(iOS 26\.0, \*\)/);
+  assert.match(native, /\.ultraThinMaterial/);
+  assert.match(management, /Authorization/);
   assert.match(project, /DepoKeretaWidgetExtension/);
 });
 

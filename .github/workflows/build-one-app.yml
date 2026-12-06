@@ -68,7 +68,7 @@ jobs:
 
   ios-unsigned-ipa:
     name: Build unified unsigned iOS IPA for Sideloadly
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       DEPO_WIDGET_API_BASE: ${{ vars.DEPO_WIDGET_API_BASE }}
@@ -95,7 +95,8 @@ jobs:
         run: |
           swiftc -frontend -parse widget-apps/ios/Shared/WidgetSharedStore.swift \
             widget-apps/ios/App/DepoKeretaWidgetApp.swift \
-            widget-apps/ios/App/DepoPortalView.swift \
+            widget-apps/ios/App/NativeManagementAPI.swift \
+            widget-apps/ios/App/NativeAppViews.swift \
             widget-apps/ios/WidgetExtension/DepoKeretaWidget.swift
 
       - name: Generate Xcode project
