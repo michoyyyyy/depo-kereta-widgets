@@ -110,6 +110,13 @@ test("iOS IPA is a native-first app with four tabs, real Liquid Glass and bundle
   assert.match(project, /DepoKeretaWidgetExtension/);
 });
 
+test("iOS support report uses its file-local input style helper", () => {
+  const support = read("widget-apps/ios/App/NativeSupportReportView.swift");
+  assert.match(support, /nativeSupportFieldStyle\(\)/);
+  assert.doesNotMatch(support, /\.nativeFieldStyle\(\)/);
+  assert.match(support, /private extension View \{\s*func nativeSupportFieldStyle\(/);
+});
+
 test("iOS timeline starts from the latest snapshot already due", () => {
   const ios = read("widget-apps/ios/WidgetExtension/DepoKeretaWidget.swift");
   assert.match(ios, /let dueSnapshot = \(payload\.timeline \?\? \[\]\)/);
@@ -199,6 +206,6 @@ test("native Liquid Glass overlays live content and native background picker is 
   assert.match(appearance, /ColorPicker\("Warna awal"/);
   assert.match(appearance, /ColorPicker\("Warna akhir"/);
   assert.match(appearance, /NativeBackgroundPreset\.all/);
-  assert.match(gradle, /versionName = "0\.6\.0"/);
-  assert.match(project, /MARKETING_VERSION: "0\.6\.0"/);
+  assert.match(gradle, /versionName = "0\.6\.1"/);
+  assert.match(project, /MARKETING_VERSION: "0\.6\.1"/);
 });

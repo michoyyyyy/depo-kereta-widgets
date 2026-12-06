@@ -110,7 +110,7 @@ public class MainActivity extends Activity {
         TextView brand = text("DEPO KERETA", 17, TEXT, true);
         brand.setLetterSpacing(.09f);
         top.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        TextView version = text("ONE APP · NATIVE 0.6.0", 9, 0xCCFFFFFF, true);
+        TextView version = text("ONE APP · NATIVE 0.6.1", 9, 0xCCFFFFFF, true);
         version.setPadding(dp(10), 0, dp(10), 0);
         top.addView(version);
         ImageView appearanceButton = new ImageView(this);

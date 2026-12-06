@@ -127,7 +127,7 @@ require("new FrameLayout.LayoutParams(-1, dp(88), Gravity.BOTTOM)" in main_java 
         "Android reference-style pill must be taller and blur live content beneath the bar")
 require("com.github.Dimezis:BlurView:version-3.2.0" in android_gradle and "https://jitpack.io" in android_settings,
         "Android BlurView dependency/repository is missing")
-require('versionName = "0.6.0"' in android_gradle and 'versionCode = 22' in android_gradle,
+require('versionName = "0.6.1"' in android_gradle and 'versionCode = 23' in android_gradle,
         "Android app version must match the native operations-center release")
 require("NativeManagementScreen.this.stationId = NativeManagementScreen.this.stationIds[position];" in management_java,
         "Android station picker must update the enclosing screen field, not capture the constructor parameter")
@@ -240,8 +240,8 @@ if (ios / "App/NativeAppearancePickerView.swift").exists():
             "iOS native background picker must include both custom gradient color controls")
     require("NativeBackgroundPreset.all" in appearance and "#080808" in appearance,
             "iOS native background picker must include the neutral default and preset gradients")
-require('MARKETING_VERSION: "0.6.0"' in (ios / "project.yml").read_text(encoding="utf-8"),
-        "iOS marketing version must match v0.6.0")
+require('MARKETING_VERSION: "0.6.1"' in (ios / "project.yml").read_text(encoding="utf-8"),
+        "iOS marketing version must match v0.6.1")
 require(".ultraThinMaterial" in swift_native,
         "iOS versions before iOS 26 must have a native material fallback for the glass navbar")
 require("TimelineView(.periodic(from: .now, by: 1))" in swift_native and "scheduleCard(at: clock.date)" in swift_native,

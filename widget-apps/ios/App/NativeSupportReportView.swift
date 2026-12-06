@@ -70,7 +70,7 @@ struct NativeSupportReportView: View {
     private func field(_ label: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label.uppercased()).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundStyle(.white.opacity(0.56))
-            TextField(label, text: text).textInputAutocapitalization(.sentences).nativeFieldStyle()
+            TextField(label, text: text).textInputAutocapitalization(.sentences).nativeSupportFieldStyle()
         }
     }
 

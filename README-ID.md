@@ -1,6 +1,6 @@
-# Depo Kereta One App — Native Standalone · v0.6.0
+# Depo Kereta One App — Native Standalone · v0.6.1
 
-v0.6.0 memperluas operasi native Android/iOS: Dashboard multi-stasiun dan favorit, impor jadwal CSV, Pusat Bantuan/laporan insiden, kotak masuk laporan Direktur, dan audit aktivitas server. Aplikasi utama tetap native (tanpa WebView/WKWebView); widget Android dan WidgetKit disertakan dalam paket masing-masing.
+v0.6.1 memperluas operasi native Android/iOS: Dashboard multi-stasiun dan favorit, impor jadwal CSV, Pusat Bantuan/laporan insiden, kotak masuk laporan Direktur, dan audit aktivitas server. Aplikasi utama tetap native (tanpa WebView/WKWebView); widget Android dan WidgetKit disertakan dalam paket masing-masing.
 
 ## Isi paket
 
@@ -10,7 +10,7 @@ v0.6.0 memperluas operasi native Android/iOS: Dashboard multi-stasiun dan favori
 - `discord-bot/` — Discord.js bot yang sudah ada.
 - `.github/workflows/build-one-app.yml` — build APK Android dan IPA iOS unsigned.
 
-## Fitur v0.6.0
+## Fitur v0.6.1
 
 ### Dashboard & pengalaman pengguna
 - Dashboard jadwal dengan countdown, timeline transisi, status online/cache, pencarian/pemilihan stasiun.
@@ -64,7 +64,7 @@ Catatan: audit ditulis best-effort agar kegagalan tabel audit tidak menggagalkan
 ## Batas yang membutuhkan integrasi lanjutan
 
 - Native FCM/APNs belum dikonfigurasi; Web Push yang ada tetap terpisah dan tidak otomatis menjadi push native.
-- Lampiran foto/file untuk laporan, chat internal, peta stasiun native, kalender perawatan, dan sinkronisasi override personal lintas perangkat belum termasuk v0.6.0.
+- Lampiran foto/file untuk laporan, chat internal, peta stasiun native, kalender perawatan, dan sinkronisasi override personal lintas perangkat belum termasuk v0.6.1.
 - Locotrack masih polling Firebase sesuai interval, bukan stream WebSocket/SSE kontinu.
 - Tema global native disimpan di app_settings Supabase dan diambil perangkat saat aplikasi dibuka bila tidak ada override personal. Override personal tetap lokal per perangkat. Tema widget memiliki preferensi tersendiri; pilihan background lama di localStorage website tidak otomatis dipindahkan ke tema global native.
 - Pengubahan password utama Direktur tetap melalui Vercel Environment Variable `ADMIN_ZERO_PASSWORD`.
@@ -80,7 +80,7 @@ API Production harus dapat diakses aplikasi/widget tanpa prompt Vercel Deploymen
 
 ## Pembaruan repository
 
-1. Ekstrak ZIP v0.6.0 di folder terpisah.
+1. Ekstrak ZIP v0.6.1 di folder terpisah.
 2. Jalankan `powershell -ExecutionPolicy Bypass -File .\APPLY-TO-GITHUB.ps1`.
 3. Periksa SOURCE dan REPO. Script mencerminkan source paket ke repository; file sensitif `.env`, `.vercel`, `node_modules`, dan `.git` dikecualikan. Cadangkan modifikasi lokal sebelum mengetik `GANTI`.
 4. Pastikan GitHub Variable `DEPO_WIDGET_API_BASE` tersedia.
@@ -98,3 +98,11 @@ API Production harus dapat diakses aplikasi/widget tanpa prompt Vercel Deploymen
 - `python scripts/validate_widget_source.py` — validasi struktur, widget, navigasi, operasi native, dan konfigurasi build.
 - `swiftc -frontend -parse` untuk semua file Swift aplikasi/shared/widget — validasi sintaks Swift.
 - Build Gradle/Xcode dan pengujian visual/performa pada perangkat fisik tetap harus dikonfirmasi melalui GitHub Actions dan perangkat target. Jangan menganggap source lulus static check sebagai bukti APK/IPA sudah berhasil dikompilasi.
+
+
+## Perbaikan build v0.6.1
+
+- Memperbaiki kegagalan kompilasi iOS pada `NativeSupportReportView.swift`: form Pusat Bantuan kini menggunakan helper `nativeSupportFieldStyle()` yang didefinisikan di file yang sama.
+- Tidak mengubah alur submit laporan, validasi, API, tema, widget, maupun navigasi.
+- Menambahkan tes regresi agar file Swift tidak memanggil extension helper yang hanya memiliki akses `private` dari file lain.
+- Android versionCode 23 / versionName 0.6.1; iOS build 23 / marketing version 0.6.1.
