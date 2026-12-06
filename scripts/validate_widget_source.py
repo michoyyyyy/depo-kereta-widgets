@@ -76,13 +76,21 @@ require("downloadAllStations" in store_java and all(x in store_java for x in ('"
 require("offline_stations" in config_java and "loadCachedStations" in config_java,
         "Android widget configuration must load station list from local cache")
 admin_api_java = (java_root / "NativeAdminApi.java").read_text(encoding="utf-8")
+management_java = (java_root / "NativeManagementScreen.java").read_text(encoding="utf-8")
+recruitment_java = (java_root / "NativeRecruitmentScreen.java").read_text(encoding="utf-8")
 manifest_text = manifest.read_text(encoding="utf-8")
 require(all(label in main_java for label in ("Dashboard", "Stasiun", "Admin", "Direktur")),
         "Android native app must expose the four requested native navigation tabs")
 require("WebView" not in main_java and "https://depo-kereta.vercel.app/" not in main_java,
         "Android main app must not be a website WebView wrapper")
-require("NativeAdminApi.login" in main_java and "NativeAdminApi.runAction" in main_java,
-        "Android native Admin/Director screens must use the secure server-side management API")
+require("NativeAdminApi.login" in main_java and "new NativeManagementScreen" in main_java,
+        "Android native Admin/Director screens must use the native management workspace")
+require(all(x in management_java for x in ("getStationAdminData", "saveSchedules", "saveBanner", "setStationPassword", "getRecruitmentAdminData", "saveRecruitmentSettings", "updateRecruitmentApplicationStatus", "createStation", "saveStation", "deleteStation", "last_updated_map", "showEditStationDialog", "recruitmentFilter")),
+        "Android native Admin/Director workspace is missing one or more structured management forms")
+require("Payload JSON" not in main_java + management_java and "Jalankan operasi" not in main_java + management_java,
+        "Android management UI must not expose a generic raw JSON action console")
+require(all(x in recruitment_java for x in ("getRecruitmentPublicState", "submitRecruitmentApplication", "getRecruitmentApplicationStatus", "recruitmentOpen = enabled && open", "submitButton.setEnabled(recruitmentOpen)", "countdownTicker")),
+        "Android public Recruitment application/status/countdown screens are incomplete")
 require("requestExactAlarmAccess" in main_java and "canScheduleExactAlarms" in main_java,
         "Android native dashboard must provide exact-alarm setup without a separate widget center")
 require("WidgetControlActivity" not in manifest_text and not (java_root / "WidgetControlActivity.java").exists(),
@@ -91,6 +99,22 @@ require(all((android / f"res/drawable/ic_nav_{name}.xml").exists() for name in (
         "Android native navigation must include its four vector icons")
 require("ImageView glyph" in main_java and "R.drawable.ic_nav_dashboard" in main_java,
         "Android native navigation should use vector icon resources, not text glyphs")
+android_gradle = (ROOT / "widget-apps/android/app/build.gradle.kts").read_text(encoding="utf-8")
+android_settings = (ROOT / "widget-apps/android/settings.gradle.kts").read_text(encoding="utf-8")
+require("eightbitlab.com.blurview.BlurView" in main_java and "eightbitlab.com.blurview.BlurTarget" in main_java,
+        "Android native navigation must use a real blur view/target, not only a translucent solid fill")
+require("setupWith(appBlurTarget" in main_java and "setBlurRadius" in main_java and "setOverlayColor(0x22101010)" in main_java,
+        "Android Liquid Glass navigation blur is not wired to live content")
+require("com.github.Dimezis:BlurView:version-3.2.0" in android_gradle and "https://jitpack.io" in android_settings,
+        "Android BlurView dependency/repository is missing")
+require("0.5.4" in android_gradle,
+        "Android app version should be bumped for the native glass update")
+android_root_gradle = (ROOT / "widget-apps/android/build.gradle.kts").read_text(encoding="utf-8")
+workflow_text = (ROOT / ".github/workflows/build-one-app.yml").read_text(encoding="utf-8")
+require("version \"8.9.1\"" in android_root_gradle and "compileSdk = 36" in android_gradle,
+        "Android Gradle toolchain must support BlurView's API 36 build target")
+require("gradle-version: \"8.11.1\"" in workflow_text and "platforms;android-36" in workflow_text,
+        "GitHub Actions must install the compatible Gradle version and Android SDK Platform 36")
 require(".TrainWidgetProvider" in manifest_text and ".WidgetBoundaryReceiver" in manifest_text,
         "Android APK must bundle its native Home Screen widget and local boundary alarm receiver")
 require((android / "res/drawable/app_background.xml").exists(),
@@ -128,6 +152,7 @@ swift_shared = (ios / "Shared/WidgetSharedStore.swift").read_text(encoding="utf-
 swift_app = (ios / "App/DepoKeretaWidgetApp.swift").read_text(encoding="utf-8")
 swift_native = (ios / "App/NativeAppViews.swift").read_text(encoding="utf-8")
 swift_management = (ios / "App/NativeManagementAPI.swift").read_text(encoding="utf-8")
+swift_management_views = (ios / "App/NativeManagementViews.swift").read_text(encoding="utf-8")
 require(all(x in swift_widget for x in (".accessoryRectangular", ".accessoryCircular", ".accessoryInline")),
         "iOS Lock Screen accessory families are incomplete")
 require("withFractionalSeconds" in swift_shared and "parseDate" in swift_shared,
@@ -148,8 +173,14 @@ require(all(label in swift_native for label in ("Dashboard", "Stasiun", "Admin",
         "iOS native app must expose the four requested native navigation tabs")
 require("WKWebView" not in swift_app + swift_native and "DepoPortalView" not in swift_app + swift_native,
         "iOS main app must not embed the website in WKWebView")
-require("NativeManagementAPI.login" in swift_native and "NativeManagementAPI.run" in swift_native,
-        "iOS native Admin/Director screens must use the server-side management API")
+require("NativeManagementConsoleView" in swift_native and "NativeManagementAPI.login" in swift_management_views and "NativeManagementAPI.run" in swift_management_views,
+        "iOS native Admin/Director screens must use the structured server-backed management workspace")
+require(all(x in swift_management_views for x in ("NativeStationEditSheet", "saveStation(stationID:", "getDirectorAdminData", ".task(id: opensAt)")),
+        "iOS native station editing, Director data loading, or Recruitment countdown auto-open is missing")
+require(all(x in swift_management_views for x in ("schedulesSection", "bannerSection", "passwordSection", "recruitmentSection", "directorStationsSection", "ongoingUpdateSection", "NativeRecruitmentApplicantView", "saveMapUpdate")),
+        "iOS native management and Recruitment forms are incomplete")
+require("Payload JSON" not in swift_management_views and "TextEditor(text: $payload" not in swift_management_views,
+        "iOS management UI must not expose a generic raw JSON action console")
 require("GlassEffectContainer" in swift_native and ".glassEffect(" in swift_native and "#available(iOS 26.0, *)" in swift_native,
         "iOS 26 native navbar must use the real SwiftUI Liquid Glass API with availability gating")
 require(".ultraThinMaterial" in swift_native,
@@ -202,5 +233,5 @@ if errors:
     raise SystemExit(1)
 
 print("Depo Kereta Widget source validation passed.")
-print("Android: native four-tab shell, standalone Home Screen widget, exact-alarm setup, 23 shared palette presets, local cache and boot restore.")
-print("iOS: native four-tab SwiftUI shell, iOS 26 Liquid Glass navbar with fallback, bundled WidgetKit extension, local cache and app icon.")
+print("Android: native four-tab shell, role-based Admin/Director forms, public Recruitment form, dynamic blurred monochrome Liquid Glass navigation, bundled Home Screen widget and exact-alarm setup.")
+print("iOS: native four-tab SwiftUI shell, role-based Admin/Director and Recruitment forms, iOS 26 Liquid Glass with morphing section controls and fallback, bundled WidgetKit extension.")

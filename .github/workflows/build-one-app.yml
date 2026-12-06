@@ -32,7 +32,7 @@ jobs:
         with:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-36 build-tools;35.0.0"
 
       - name: Configure public widget API
         run: python3 scripts/configure_widget_api.py "$DEPO_WIDGET_API_BASE"
@@ -43,15 +43,15 @@ jobs:
       - name: Validate widget source and resources
         run: python3 scripts/validate_widget_source.py
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.11.1"
 
       - name: Verify Android SDK packages
         run: |
           sdkmanager --list_installed
-          test -d "$ANDROID_HOME/platforms/android-35"
+          test -d "$ANDROID_HOME/platforms/android-36"
           test -d "$ANDROID_HOME/build-tools/35.0.0"
 
       - name: Build debug APK
@@ -97,6 +97,7 @@ jobs:
             widget-apps/ios/App/DepoKeretaWidgetApp.swift \
             widget-apps/ios/App/NativeManagementAPI.swift \
             widget-apps/ios/App/NativeAppViews.swift \
+            widget-apps/ios/App/NativeManagementViews.swift \
             widget-apps/ios/WidgetExtension/DepoKeretaWidget.swift
 
       - name: Generate Xcode project

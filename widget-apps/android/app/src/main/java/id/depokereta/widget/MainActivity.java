@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.view.animation.OvershootInterpolator;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,6 +19,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -28,6 +30,9 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import eightbitlab.com.blurview.BlurTarget;
+import eightbitlab.com.blurview.BlurView;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -35,27 +40,34 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Locale;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int TEXT = 0xFFF5F7FF;
-    private static final int MUTED = 0xFFB1BBD0;
+    private static final int MUTED = 0xCCFFFFFF;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService executor = Executors.newFixedThreadPool(3);
     private final ArrayList<StationItem> stations = new ArrayList<>();
-    private LinearLayout root, navBar;
-    private FrameLayout content;
+    private FrameLayout root, content, navBar;
+    private LinearLayout navItems;
+    private BlurTarget appBlurTarget;
+    private View navLens;
+    private String subPage = "";
     private TextView trainTitle, trainMeta, countdown, eventLabel, dataState;
     private int activeTab = 0;
     private String selectedStation = "delanggu";
-    private String selectedTheme = "violet";
     private JSONObject payload;
     private String lastSnapshotKey = "";
     private String adminToken = "";
     private String adminRole = "";
     private String adminStationId = "";
     private boolean fetching = false;
+    private float lastNavTouchX = 0f;
+    private NativeManagementScreen activeManagementScreen;
+    private static final int REQUEST_RESTORE_SCHEDULE_BACKUP = 9462;
 
     private static final class StationItem {
         final String id, name, code;
@@ -68,7 +80,6 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         if (Build.VERSION.SDK_INT >= 29) getWindow().setNavigationBarContrastEnforced(false);
-        selectedTheme = WidgetDataStore.prefs(this).getString("theme", "midnight");
         selectedStation = WidgetDataStore.prefs(this).getString("app_selected_station", "delanggu");
         WidgetRefreshWorker.schedulePeriodic(this);
         buildShell();
@@ -78,10 +89,16 @@ public class MainActivity extends Activity {
     }
 
     private void buildShell() {
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(8), dp(16), dp(8));
-        root.setBackground(gradientBackground(selectedTheme));
+        // A BlurTarget captures the native content. The floating BlurView is its
+        // sibling, so the navigation glass blurs the moving screen behind it.
+        root = new FrameLayout(this);
+        root.setBackground(neutralBackground());
+
+        appBlurTarget = new BlurTarget(this);
+        LinearLayout base = new LinearLayout(this);
+        base.setOrientation(LinearLayout.VERTICAL);
+        base.setPadding(dp(16), dp(8), dp(16), dp(8));
+        base.setBackgroundColor(Color.TRANSPARENT);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -89,95 +106,189 @@ public class MainActivity extends Activity {
         TextView brand = text("DEPO KERETA", 17, TEXT, true);
         brand.setLetterSpacing(.09f);
         top.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        TextView version = text("ONE APP · NATIVE 0.5.0", 9, 0xFFC8C1E6, true);
+        TextView version = text("ONE APP · NATIVE 0.5.4", 9, 0xCCFFFFFF, true);
         version.setPadding(dp(10), 0, dp(10), 0);
         top.addView(version);
-        Button appearance = smallButton("◈");
-        appearance.setOnClickListener(v -> showAppearancePicker());
-        top.addView(appearance, new LinearLayout.LayoutParams(dp(42), dp(40)));
-        root.addView(top);
+        TextView nativeBadge = text("NATIVE", 8, 0xBFFFFFFF, true);
+        nativeBadge.setLetterSpacing(.12f);
+        nativeBadge.setPadding(dp(10), 0, dp(10), 0);
+        nativeBadge.setBackground(roundBackground(0x22101010, 0x44FFFFFF, 16));
+        top.addView(nativeBadge, new LinearLayout.LayoutParams(-2, dp(36)));
+        base.addView(top);
 
         content = new FrameLayout(this);
-        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+        base.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+        appBlurTarget.addView(base, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(appBlurTarget, new FrameLayout.LayoutParams(-1, -1));
+
         navBar = buildNavBar();
-        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-1, dp(76));
-        navParams.setMargins(0, dp(8), 0, dp(2));
+        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(-1, dp(76), Gravity.BOTTOM);
+        navParams.setMargins(dp(16), 0, dp(16), dp(8));
         root.addView(navBar, navParams);
         setContentView(root);
     }
 
-    private LinearLayout buildNavBar() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER);
-        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        // Native translucent capsule with a light-catching rim and a selected glass lens.
+    private FrameLayout buildNavBar() {
+        BlurView bar = new BlurView(this);
+        // Near-black glass: real dynamic blur + a very subtle charcoal overlay.
         GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            new int[]{0x995A5B91, 0x883B426C, 0xAA17233E});
-        glass.setCornerRadius(dp(34));
-        glass.setStroke(dp(1), 0x99FFFFFF);
+            new int[]{0x30202020, 0x24101010, 0x30101010});
+        glass.setCornerRadius(dp(36));
+        glass.setStroke(dp(1), 0x6EFFFFFF);
         bar.setBackground(glass);
-        if (Build.VERSION.SDK_INT >= 23) {
-            GradientDrawable rim = new GradientDrawable();
-            rim.setColor(0x00FFFFFF);
-            rim.setCornerRadius(dp(34));
-            rim.setStroke(dp(1), 0x66FFFFFF);
-            bar.setForeground(rim);
-        }
-        bar.setElevation(dp(16));
+        bar.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        bar.setClipToOutline(true);
+        bar.setupWith(appBlurTarget, 0.8f, true)
+            .setFrameClearDrawable(root.getBackground())
+            .setBlurRadius(26f)
+            .setOverlayColor(0x22101010);
+        bar.setElevation(dp(18));
+
+        navLens = new View(this);
+        GradientDrawable lens = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0x4AFFFFFF, 0x2BFFFFFF, 0x1A101010});
+        lens.setCornerRadius(dp(30)); lens.setStroke(dp(1), 0x88FFFFFF);
+        navLens.setBackground(lens);
+        navLens.setElevation(dp(1));
+        FrameLayout.LayoutParams lensParams = new FrameLayout.LayoutParams(0, -1, Gravity.TOP|Gravity.LEFT);
+        lensParams.setMargins(dp(6), dp(6), 0, dp(6));
+        bar.addView(navLens, lensParams);
+
+        navItems = new LinearLayout(this);
+        navItems.setOrientation(LinearLayout.HORIZONTAL);
+        navItems.setGravity(Gravity.CENTER);
+        navItems.setPadding(dp(6), dp(6), dp(6), dp(6));
+        navItems.setBackgroundColor(Color.TRANSPARENT);
+        navItems.setClickable(true);
+        navItems.setOnClickListener(v -> setActiveTab(activeTab));
         String[] labels = {"Dashboard", "Stasiun", "Admin", "Direktur"};
         int[] icons = {R.drawable.ic_nav_dashboard, R.drawable.ic_nav_station, R.drawable.ic_nav_admin, R.drawable.ic_nav_director};
         for (int i = 0; i < labels.length; i++) {
             final int tab = i;
             LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(4), dp(4), dp(4), dp(4));
-            item.setFocusable(true);
-            item.setClickable(true);
+            item.setOrientation(LinearLayout.VERTICAL); item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(3), dp(4), dp(3), dp(4)); item.setFocusable(false); item.setClickable(false);
             updateNavItem(item, i, icons[i], labels[i]);
-            item.setOnClickListener(v -> {
-                activeTab = tab;
-                renderCurrentTab();
-            });
-            bar.addView(item, new LinearLayout.LayoutParams(0, -1, 1f));
+            navItems.addView(item, new LinearLayout.LayoutParams(0, -1, 1f));
         }
+        bar.addView(navItems, new FrameLayout.LayoutParams(-1, -1));
+        navItems.setOnTouchListener((view, event) -> {
+            float contentX = Math.max(0, Math.min(event.getX() - navItems.getPaddingLeft(),
+                navItems.getWidth() - navItems.getPaddingLeft() - navItems.getPaddingRight()));
+            float itemWidth = Math.max(1f, (navItems.getWidth() - navItems.getPaddingLeft() - navItems.getPaddingRight()) / 4f);
+            int index = Math.max(0, Math.min(3, (int)(contentX / itemWidth)));
+            switch (event.getAction()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    lastNavTouchX = contentX;
+                    navLens.setScaleX(1.025f);
+                    navLens.setScaleY(0.975f);
+                    moveNavLensWithFinger(contentX, itemWidth);
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    float delta = Math.abs(contentX - lastNavTouchX);
+                    lastNavTouchX = contentX;
+                    float stretch = 1.02f + Math.min(0.095f, delta / Math.max(1f, dp(90)) * 0.095f);
+                    navLens.setScaleX(stretch);
+                    navLens.setScaleY(0.975f);
+                    moveNavLensWithFinger(contentX, itemWidth);
+                    updateNavPreview(index);
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    setActiveTab(index);
+                    navLens.animate().scaleX(1f).scaleY(1f).setDuration(320)
+                        .setInterpolator(new OvershootInterpolator(0.85f)).start();
+                    view.performClick();
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    updateNavPreview(activeTab);
+                    moveNavLensTo(activeTab, true);
+                    navLens.animate().scaleX(1f).scaleY(1f).setDuration(250).start();
+                    return true;
+                default: return true;
+            }
+        });
+        bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> moveNavLensTo(activeTab,false));
         return bar;
+    }
+
+    private void setActiveTab(int tab) {
+        activeTab = Math.max(0, Math.min(3, tab));
+        subPage = "";
+        renderCurrentTab();
+        moveNavLensTo(activeTab, true);
+    }
+
+    private void moveNavLensTo(int tab, boolean animate) {
+        if (navBar == null || navLens == null || navBar.getWidth() <= 0) return;
+        int innerWidth = navBar.getWidth() - dp(12);
+        int itemWidth = innerWidth / 4;
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) navLens.getLayoutParams();
+        if (params.width != itemWidth) { params.width = itemWidth; params.height = navBar.getHeight() - dp(12); navLens.setLayoutParams(params); }
+        float target = itemWidth * Math.max(0, Math.min(3, tab));
+        navLens.animate().cancel();
+        if (animate) navLens.animate().translationX(target).setDuration(430).setInterpolator(new OvershootInterpolator(0.72f)).start();
+        else navLens.setTranslationX(target);
+    }
+
+    private void moveNavLensWithFinger(float contentX, float itemWidth) {
+        if (navBar == null || navLens == null || navBar.getWidth() <= 0) return;
+        int width = Math.max(1, Math.round(itemWidth));
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) navLens.getLayoutParams();
+        if (params.width != width) { params.width = width; params.height = navBar.getHeight() - dp(12); navLens.setLayoutParams(params); }
+        float target = Math.max(0f, Math.min(width * 3f, contentX - itemWidth / 2f));
+        navLens.animate().cancel();
+        navLens.setTranslationX(target);
+    }
+
+    private void updateNavPreview(int selected) {
+        if (navItems == null) return;
+        for (int i = 0; i < navItems.getChildCount(); i++) {
+            LinearLayout item = (LinearLayout) navItems.getChildAt(i);
+            boolean active = i == selected;
+            if (item.getChildCount() > 0 && item.getChildAt(0) instanceof ImageView) {
+                ((ImageView) item.getChildAt(0)).setColorFilter(active ? Color.WHITE : 0xCCFFFFFF);
+            }
+            if (item.getChildCount() > 1 && item.getChildAt(1) instanceof TextView) {
+                TextView caption = (TextView) item.getChildAt(1);
+                caption.setTextColor(active ? Color.WHITE : 0xBFFFFFFF);
+                caption.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
+            }
+            item.setAlpha(active ? 1f : 0.82f);
+        }
     }
 
     private void updateNavItem(LinearLayout item, int index, int iconResource, String label) {
         boolean active = index == activeTab;
-        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            active ? new int[]{0x775C4BA0, 0x66514495} : new int[]{0x00FFFFFF, 0x00FFFFFF});
-        fill.setCornerRadius(dp(25));
-        if (active) fill.setStroke(dp(1), 0x55FFFFFF);
-        item.setBackground(fill);
+        item.setBackgroundColor(Color.TRANSPARENT);
         item.setContentDescription(label + (active ? ", dipilih" : ""));
         item.removeAllViews();
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(iconResource);
-        glyph.setColorFilter(active ? Color.WHITE : 0xFFC2B9DD);
+        glyph.setColorFilter(active ? Color.WHITE : 0xCCFFFFFF);
         glyph.setContentDescription(null);
         LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22), dp(22));
         iconParams.bottomMargin = dp(3);
-        TextView caption = text(label, 10, active ? Color.WHITE : 0xFFC2B9DD, active);
+        TextView caption = text(label, 10, active ? Color.WHITE : 0xCCFFFFFF, active);
         caption.setGravity(Gravity.CENTER);
-        item.addView(glyph, iconParams);
-        item.addView(caption);
+        item.addView(glyph, iconParams); item.addView(caption);
     }
 
     private void renderCurrentTab() {
         if (content == null) return;
         content.removeAllViews();
+        if ("recruitment".equals(subPage)) {
+            content.addView(new NativeRecruitmentScreen(this, () -> { subPage = ""; renderCurrentTab(); }));
+            return;
+        }
         if (activeTab == 0) renderDashboard();
         else if (activeTab == 1) renderStations();
         else if (activeTab == 2) renderAdminConsole(false);
         else renderAdminConsole(true);
-        for (int i = 0; i < navBar.getChildCount(); i++) {
-            LinearLayout item = (LinearLayout) navBar.getChildAt(i);
+        if (navItems != null) {
             String[] labels = {"Dashboard", "Stasiun", "Admin", "Direktur"};
             int[] icons = {R.drawable.ic_nav_dashboard, R.drawable.ic_nav_station, R.drawable.ic_nav_admin, R.drawable.ic_nav_director};
-            updateNavItem(item, i, icons[i], labels[i]);
+            for (int i = 0; i < navItems.getChildCount(); i++) updateNavItem((LinearLayout) navItems.getChildAt(i), i, icons[i], labels[i]);
+            moveNavLensTo(activeTab, false);
         }
     }
 
@@ -214,7 +325,7 @@ public class MainActivity extends Activity {
 
         LinearLayout schedule = glassCard();
         schedule.setPadding(dp(18), dp(18), dp(18), dp(18));
-        eventLabel = text("MENUNGGU JADWAL", 10, 0xFFD2C2FF, true);
+        eventLabel = text("MENUNGGU JADWAL", 10, 0xDDFFFFFF, true);
         trainTitle = text("Memuat jadwal kereta…", 21, TEXT, true);
         trainMeta = text("Sinkronisasi dengan API Depo Kereta", 12, MUTED, false);
         countdown = text("--:--", 42, TEXT, true);
@@ -226,7 +337,7 @@ public class MainActivity extends Activity {
         LinearLayout timerPanel = new LinearLayout(this);
         timerPanel.setOrientation(LinearLayout.VERTICAL);
         timerPanel.setPadding(dp(16), dp(14), dp(16), dp(14));
-        timerPanel.setBackground(roundBackground(0xB20B1025, 0x55FFFFFF, 22));
+        timerPanel.setBackground(roundBackground(0x35101010, 0x55FFFFFF, 22));
         timerPanel.addView(text("HITUNG MUNDUR", 10, MUTED, true));
         timerPanel.addView(countdown, marginTop(4));
         timerPanel.addView(dataState, marginTop(5));
@@ -260,13 +371,17 @@ public class MainActivity extends Activity {
 
         LinearLayout automation = glassCard();
         automation.setPadding(dp(14), dp(13), dp(14), dp(13));
-        automation.addView(text("OTOMATISASI WIDGET", 10, 0xFFD2C2FF, true));
+        automation.addView(text("OTOMATISASI WIDGET", 10, 0xDDFFFFFF, true));
         automation.addView(text("Widget bawaan aplikasi memakai timeline lokal dan alarm sistem untuk berpindah pada batas jadwal tanpa membuka aplikasi.", 11, MUTED, false), marginTop(6));
         Button alarmButton = primaryButton(exactAlarmAllowed() ? "✓ Alarm jadwal presisi aktif" : "Aktifkan alarm jadwal presisi");
         alarmButton.setEnabled(!exactAlarmAllowed() || Build.VERSION.SDK_INT < 31);
         alarmButton.setOnClickListener(v -> requestExactAlarmAccess());
         automation.addView(alarmButton, marginTop(10));
         page.addView(automation, marginTop(16));
+
+        Button recruitment = primaryButton("Recruitment Admin · Pendaftaran");
+        recruitment.setOnClickListener(v -> { subPage = "recruitment"; renderCurrentTab(); });
+        page.addView(recruitment, marginTop(12));
 
         scroll.addView(page);
         content.addView(scroll);
@@ -283,7 +398,7 @@ public class MainActivity extends Activity {
         search.setHint("Cari nama atau kode stasiun");
         search.setTextColor(TEXT);
         search.setHintTextColor(MUTED);
-        search.setBackground(roundBackground(0x552D3550, 0x55FFFFFF, 16));
+        search.setBackground(roundBackground(0x33202020, 0x55FFFFFF, 16));
         search.setPadding(dp(14), dp(10), dp(14), dp(10));
         page.addView(search, marginTop(16));
         LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
@@ -294,11 +409,11 @@ public class MainActivity extends Activity {
             for (StationItem station : stations) {
                 if (!query.isEmpty() && !(station.name.toLowerCase(Locale.ROOT).contains(query) || station.code.toLowerCase(Locale.ROOT).contains(query))) continue;
                 LinearLayout row = glassCard(); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(14),dp(12),dp(14),dp(12));
-                TextView code = text(station.code, 13, 0xFFE2D8FF, true); code.setGravity(Gravity.CENTER); code.setBackground(roundBackground(0x665B4B90,0x66FFFFFF,12)); code.setWidth(dp(54)); code.setHeight(dp(48));
+                TextView code = text(station.code, 13, 0xFFFFFFFF, true); code.setGravity(Gravity.CENTER); code.setBackground(roundBackground(0x44303030,0x66FFFFFF,12)); code.setWidth(dp(54)); code.setHeight(dp(48));
                 LinearLayout copy = new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL); copy.setPadding(dp(12),0,0,0);
                 copy.addView(text(station.name, 15, TEXT, true)); copy.addView(text(station.id.equals(selectedStation) ? "Sedang dipantau" : "Ketuk untuk melihat jadwal", 10, MUTED, false));
                 row.addView(code); row.addView(copy, new LinearLayout.LayoutParams(0,-2,1f));
-                if (station.id.equals(selectedStation)) row.addView(text("✓",18,0xFFB7F6DE,true));
+                if (station.id.equals(selectedStation)) row.addView(text("✓",18,0xFFFFFFFF,true));
                 row.setOnClickListener(v -> { selectedStation=station.id; WidgetDataStore.prefs(this).edit().putString("app_selected_station",selectedStation).apply(); activeTab=0; renderCurrentTab(); refreshSelectedStation(); });
                 list.addView(row, marginTop(8));
             }
@@ -311,21 +426,53 @@ public class MainActivity extends Activity {
     }
 
     private void renderAdminConsole(boolean director) {
+        if (!adminToken.isEmpty() && ((director && "zero".equals(adminRole)) || (!director && !"zero".equals(adminRole)))) {
+            String[] ids = new String[stations.size()]; String[] labels = new String[stations.size()];
+            for (int i=0;i<stations.size();i++) { ids[i]=stations.get(i).id; labels[i]=stations.get(i).toString(); }
+            if (ids.length == 0) { ids = new String[]{selectedStation}; labels = new String[]{selectedStation.toUpperCase(Locale.ROOT)}; }
+            NativeManagementScreen management = new NativeManagementScreen(this, director, adminRole,
+                adminStationId, adminToken, ids, labels, () -> { adminToken=""; adminRole=""; adminStationId=""; activeManagementScreen = null; renderCurrentTab(); });
+            activeManagementScreen = management;
+            content.addView(management, new FrameLayout.LayoutParams(-1, -1));
+            return;
+        }
         ScrollView scroll = new ScrollView(this);
         LinearLayout page = pageColumn();
         page.addView(text(director ? "Direktur" : "Admin", 27, TEXT, true));
         page.addView(text(director ? "Ruang kendali Direktur Depo Kereta." : "Pengelolaan operasional stasiun.", 12, MUTED, false));
-        if (!adminToken.isEmpty() && ((director && "zero".equals(adminRole)) || (!director && !"zero".equals(adminRole)))) {
-            renderActionConsole(page, director);
-        } else {
-            renderLoginForm(page, director);
-        }
+        renderLoginForm(page, director);
         scroll.addView(page); content.addView(scroll);
+    }
+
+    public void pickScheduleBackupFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(intent, REQUEST_RESTORE_SCHEDULE_BACKUP); }
+        catch (Exception error) { if (activeManagementScreen != null) activeManagementScreen.importSchedulesJson(""); }
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_RESTORE_SCHEDULE_BACKUP || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (activeManagementScreen == null) return;
+        try (InputStream input = getContentResolver().openInputStream(data.getData()); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            if (input == null) throw new IllegalStateException("File tidak dapat dibaca.");
+            byte[] buffer = new byte[8192]; int count;
+            while ((count = input.read(buffer)) > 0) {
+                if (output.size() + count > 5 * 1024 * 1024) throw new IllegalArgumentException("File backup melebihi 5 MB.");
+                output.write(buffer, 0, count);
+            }
+            activeManagementScreen.importSchedulesJson(output.toString("UTF-8"));
+        } catch (Exception error) {
+            activeManagementScreen.importSchedulesJson("invalid");
+        }
     }
 
     private void renderLoginForm(LinearLayout page, boolean director) {
         LinearLayout card = glassCard(); card.setPadding(dp(16),dp(16),dp(16),dp(16));
-        card.addView(text("AUTENTIKASI",10,0xFFD2C2FF,true));
+        card.addView(text("AUTENTIKASI",10,0xDDFFFFFF,true));
         Spinner rolePicker = new Spinner(this);
         String[] roleNames = director ? new String[]{"Direktur"} : new String[]{"Admin Stasiun", "Admin Master"};
         String[] roleValues = director ? new String[]{"zero"} : new String[]{"station", "master"};
@@ -359,40 +506,6 @@ public class MainActivity extends Activity {
         page.addView(card, marginTop(18));
         if (!director) page.addView(infoCard("Admin Stasiun hanya dapat mengelola stasiunnya sendiri. Admin Master memiliki akses pengelolaan global sesuai izin server."), marginTop(12));
         else page.addView(infoCard("Akses Direktur memakai role zero dan diverifikasi oleh server. Password tidak ditanam di APK."), marginTop(12));
-    }
-
-    private void renderActionConsole(LinearLayout page, boolean director) {
-        LinearLayout card = glassCard(); card.setPadding(dp(16),dp(16),dp(16),dp(16));
-        card.addView(text("SESI AKTIF · " + (director ? "DIREKTUR" : adminRole.toUpperCase(Locale.ROOT)),10,0xFFB7F6DE,true));
-        card.addView(text(director ? "Aksi global dan Recruitment" : "Aksi operasional admin", 18, TEXT, true), marginTop(6));
-        String[] actions = director
-            ? new String[]{"getRecruitmentAdminData", "saveRecruitmentSettings", "listRecruitmentApplications", "updateRecruitmentApplicationStatus", "deleteRecruitmentApplication", "resendRecruitmentDecisionEmail", "saveSetting", "saveStation", "createStation", "deleteStation", "setStationPassword"}
-            : new String[]{"saveSchedules", "saveBanner", "setStationPassword"};
-        Spinner actionPicker = new Spinner(this);
-        ArrayAdapter<String> actionAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, actions);
-        actionAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); actionPicker.setAdapter(actionAdapter);
-        card.addView(text("Operasi native",11,MUTED,true), marginTop(14)); card.addView(actionPicker);
-        EditText payloadInput = new EditText(this); payloadInput.setGravity(Gravity.TOP|Gravity.START); payloadInput.setMinLines(5); payloadInput.setMaxLines(10); payloadInput.setHint("Payload JSON untuk operasi yang dipilih…"); payloadInput.setInputType(147457); styleInput(payloadInput);
-        card.addView(payloadInput, marginTop(10));
-        TextView status = text("Payload diproses oleh API dengan pemeriksaan role dan izin di server.",10,MUTED,false); card.addView(status, marginTop(7));
-        Button run = primaryButton("Jalankan operasi"); card.addView(run, marginTop(12));
-        run.setOnClickListener(v -> {
-            JSONObject data;
-            try { data = payloadInput.getText().length()==0 ? new JSONObject() : new JSONObject(payloadInput.getText().toString()); }
-            catch (Exception invalid) { status.setText("JSON tidak valid: " + invalid.getMessage()); return; }
-            String action = String.valueOf(actionPicker.getSelectedItem());
-            if (action.equals("saveSchedules") && data.optJSONArray("schedules") == null) { status.setText("Ditolak: saveSchedules wajib mengirim array schedules. Tidak ada jadwal yang diubah."); return; }
-            if (adminRole.equals("station") && data.has("stationId") && !adminStationId.equals(data.optString("stationId"))) { status.setText("Ditolak: sesi Admin Stasiun hanya boleh mengelola " + adminStationId + "."); return; }
-            run.setEnabled(false); status.setText("Mengirim operasi…");
-            executor.execute(() -> {
-                try { JSONObject response = NativeAdminApi.runAction(action, data, adminToken); runOnUiThread(() -> { status.setText("Berhasil: " + response.toString()); run.setEnabled(true); }); }
-                catch (Exception error) { runOnUiThread(() -> { status.setText("Gagal: " + error.getMessage()); run.setEnabled(true); }); }
-            });
-        });
-        Button logout = ghostButton("Keluar dari sesi"); card.addView(logout, marginTop(8));
-        logout.setOnClickListener(v -> { adminToken=""; adminRole=""; adminStationId=""; renderCurrentTab(); });
-        page.addView(card, marginTop(18));
-        page.addView(infoCard("Aplikasi ini tidak memuat website. Operasi admin dikirim langsung dari komponen native ke API server, yang tetap memvalidasi sesi dan hak akses."), marginTop(12));
     }
 
     private boolean exactAlarmAllowed() {
@@ -507,67 +620,32 @@ public class MainActivity extends Activity {
 
     private View timelineRow(JSONObject train, JSONObject event) {
         LinearLayout row=glassCard(); row.setPadding(dp(13),dp(10),dp(13),dp(10));
-        TextView time=text(event.optString("time","—"),13,0xFFE5DFFF,true); row.addView(time);
+        TextView time=text(event.optString("time","—"),13,0xFFEDEDED,true); row.addView(time);
         row.addView(text(train.optString("no","")+" · "+train.optString("name","Kereta"),14,TEXT,true),marginTop(4));
         row.addView(text(event.optString("label","BERIKUTNYA")+" · "+train.optString("relation",""),10,MUTED,false),marginTop(3));
         return row;
     }
 
     private LinearLayout pageColumn() { LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(2),dp(8),dp(2),dp(22)); return box; }
-    private LinearLayout glassCard() { LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackground(roundBackground(0x7F26324C,0x55FFFFFF,24)); box.setElevation(dp(2)); return box; }
-    private TextView infoCard(String value) { TextView text=text(value,11,MUTED,false); text.setPadding(dp(14),dp(13),dp(14),dp(13)); text.setBackground(roundBackground(0x55313B58,0x44FFFFFF,18)); return text; }
-    private TextView sectionLabel(String value) { TextView t=text(value,10,0xFFD2C2FF,true); t.setLetterSpacing(.10f); return t; }
+    private LinearLayout glassCard() { LinearLayout box=new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setBackground(roundBackground(0x35101010,0x55FFFFFF,24)); box.setElevation(dp(2)); return box; }
+    private TextView infoCard(String value) { TextView text=text(value,11,MUTED,false); text.setPadding(dp(14),dp(13),dp(14),dp(13)); text.setBackground(roundBackground(0x22101010,0x44FFFFFF,18)); return text; }
+    private TextView sectionLabel(String value) { TextView t=text(value,10,0xDDFFFFFF,true); t.setLetterSpacing(.10f); return t; }
     private TextView text(String value,int size,int color,boolean bold) { TextView t=new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); t.setGravity(Gravity.CENTER_VERTICAL); return t; }
-    private Button smallButton(String label) { Button b=new Button(this); b.setText(label); b.setTextColor(TEXT); b.setTextSize(18); b.setAllCaps(false); b.setBackground(roundBackground(0x553D3B66,0x77FFFFFF,15)); return b; }
-    private Button primaryButton(String label) { Button b=new Button(this); b.setText(label); b.setTextColor(Color.WHITE); b.setTextSize(13); b.setAllCaps(false); b.setTypeface(Typeface.DEFAULT,Typeface.BOLD); b.setBackground(roundBackground(0xFF6451A5,0x88FFFFFF,15)); return b; }
-    private Button ghostButton(String label) { Button b=new Button(this); b.setText(label); b.setTextColor(0xFFE6DFFF); b.setAllCaps(false); b.setBackground(roundBackground(0x333D3B66,0x44FFFFFF,14)); return b; }
-    private void styleInput(EditText input) { input.setTextColor(TEXT); input.setHintTextColor(0xFF8F9AB5); input.setPadding(dp(13),dp(10),dp(13),dp(10)); input.setBackground(roundBackground(0x55303A55,0x55FFFFFF,14)); }
+    private Button smallButton(String label) { Button b=new Button(this); b.setText(label); b.setTextColor(TEXT); b.setTextSize(18); b.setAllCaps(false); b.setBackground(roundBackground(0x33202020,0x77FFFFFF,15)); return b; }
+    private Button primaryButton(String label) { Button b=new Button(this); b.setText(label); b.setTextColor(Color.WHITE); b.setTextSize(13); b.setAllCaps(false); b.setTypeface(Typeface.DEFAULT,Typeface.BOLD); b.setBackground(roundBackground(0xCC202020,0x88FFFFFF,15)); return b; }
+    private Button ghostButton(String label) { Button b=new Button(this); b.setText(label); b.setTextColor(0xFFFFFFFF); b.setAllCaps(false); b.setBackground(roundBackground(0x22101010,0x44FFFFFF,14)); return b; }
+    private void styleInput(EditText input) { input.setTextColor(TEXT); input.setHintTextColor(0xFFB8B8B8); input.setPadding(dp(13),dp(10),dp(13),dp(10)); input.setBackground(roundBackground(0x22101010,0x55FFFFFF,14)); }
     private LinearLayout.LayoutParams marginTop(int top) { LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2); p.topMargin=dp(top); return p; }
     private GradientDrawable roundBackground(int fill,int stroke,int radius) { GradientDrawable d=new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(radius)); d.setStroke(dp(1),stroke); return d; }
-    private GradientDrawable gradientBackground(String key) { int[] c=themeColors(key); return new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{c[0],c[1],blend(c[0],c[1],0.5f)}); }
-    private int blend(int a,int b,float f) { return Color.rgb((int)(Color.red(a)*(1-f)+Color.red(b)*f),(int)(Color.green(a)*(1-f)+Color.green(b)*f),(int)(Color.blue(a)*(1-f)+Color.blue(b)*f)); }
+    private GradientDrawable neutralBackground() {
+        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xFF050505, 0xFF111111, 0xFF080808});
+        d.setGradientType(GradientDrawable.LINEAR_GRADIENT);
+        return d;
+    }
     private int dp(int value) { return Math.round(value*getResources().getDisplayMetrics().density); }
     private long parseIso(String value) { try{return Instant.parse(value).toEpochMilli();}catch(Exception ignored){return -1L;} }
     private String formatCountdown(long sec) { long h=sec/3600,m=(sec%3600)/60,s=sec%60; return h>0?String.format(Locale.US,"%02d:%02d:%02d",h,m,s):String.format(Locale.US,"%02d:%02d",m,s); }
-
-    private void showAppearancePicker() {
-        new AlertDialog.Builder(this).setTitle("Warna latar aplikasi")
-            .setItems(WidgetDataStore.THEME_LABELS,(dialog,which)->{
-                selectedTheme=WidgetDataStore.THEME_KEYS[which];
-                WidgetDataStore.prefs(this).edit().putString("theme",selectedTheme).apply();
-                root.setBackground(gradientBackground(selectedTheme));
-                updateWidgets();
-            }).setNegativeButton("Tutup",null).show();
-    }
-
-    private int[] themeColors(String key) {
-        switch(key) {
-            case "midnight": return new int[]{0xFF101827,0xFF2D4566};
-            case "deep_navy": return new int[]{0xFF101A3B,0xFF293F78};
-            case "ocean": return new int[]{0xFF082B3B,0xFF176B84};
-            case "blue_current": return new int[]{0xFF0B2937,0xFF237D8B};
-            case "teal": return new int[]{0xFF0B302B,0xFF1C6A61};
-            case "jade": return new int[]{0xFF102B32,0xFF286B65};
-            case "forest": return new int[]{0xFF10291F,0xFF3B6040};
-            case "olive": return new int[]{0xFF252D1B,0xFF66663C};
-            case "indigo": return new int[]{0xFF171C43,0xFF45417D};
-            case "cobalt": return new int[]{0xFF10294B,0xFF2A5FA0};
-            case "violet": return new int[]{0xFF281B42,0xFF624582};
-            case "plum": return new int[]{0xFF32192F,0xFF7C426B};
-            case "rose": return new int[]{0xFF351E30,0xFF8D4964};
-            case "burgundy": return new int[]{0xFF2C1724,0xFF713449};
-            case "ember": return new int[]{0xFF3A1D17,0xFFA05231};
-            case "terracotta": return new int[]{0xFF3C241B,0xFF8F5B3E};
-            case "amber": return new int[]{0xFF392813,0xFF89622D};
-            case "cocoa": return new int[]{0xFF302018,0xFF76533C};
-            case "graphite": return new int[]{0xFF171F2B,0xFF4D5A6B};
-            case "steel": return new int[]{0xFF172A3A,0xFF456780};
-            case "arctic": return new int[]{0xFF153147,0xFF477B95};
-            case "aurora": return new int[]{0xFF102B36,0xFF37656B};
-            case "sakura": return new int[]{0xFF382033,0xFF805878};
-            default: return new int[]{0xFF101827,0xFF2D4566};
-        }
-    }
 
     @Override protected void onResume() {
         super.onResume();
@@ -577,6 +655,6 @@ public class MainActivity extends Activity {
         if (root != null && activeTab == 0 && exactAlarmAllowed()) renderCurrentTab();
     }
     @Override protected void onPause() { super.onPause(); }
-    @Override public void onBackPressed() { if(activeTab!=0){activeTab=0;renderCurrentTab();}else super.onBackPressed(); }
+    @Override public void onBackPressed() { if(!subPage.isEmpty()){subPage="";renderCurrentTab();}else if(activeTab!=0){setActiveTab(0);}else super.onBackPressed(); }
     @Override protected void onDestroy() { handler.removeCallbacks(tick); executor.shutdownNow(); super.onDestroy(); }
 }

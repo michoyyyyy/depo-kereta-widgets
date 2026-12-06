@@ -1,11 +1,7 @@
-# Depo Kereta One App — native applications v0.5.0
+# Depo Kereta One App v0.5.4
 
-- `android/`: native Java app shell with Dashboard, Stasiun, Admin, and Direktur tabs; Android AppWidget provider; local timeline cache; exact/approximate boundary alarm; boot restore; and 23 theme presets. No WebView is used for the app's main UI.
-- `ios/`: native SwiftUI app shell with the same four tabs; real SwiftUI Liquid Glass navigation on iOS 26+ and native material fallback on iOS 17–25; WidgetKit Home Screen/Lock Screen extension embedded in the app bundle.
-- `website/` remains a separately deployed browser management portal and API provider. Native screens communicate with API endpoints directly; the website UI is not embedded in the installed app.
+- `android/`: native Java app with Dashboard, Stasiun, Admin, Direktur, Recruitment, native management tools, Locotrack, AppWidget, and alarm-driven timeline transitions.
+- `ios/`: native SwiftUI app with the same primary areas, iOS 26 Liquid Glass, older-iOS material fallback, and bundled WidgetKit.
+- Both apps use the shared server API/Supabase for authenticated operations. Neither app embeds the website UI.
 
-The Home Screen widget is included in the APK/IPA. Users add it from the OS widget gallery; there is no separate in-app Widget & Offline Center navigation tab.
-
-The native Admin/Director screens currently expose supported server operations through a native action selector and JSON payload editor. They do not yet replicate every website management form. Live schedules and management actions require the API; cached schedule snapshots are available offline.
-
-See the repository-level `README-ID.md` for build, API, offline, App Group, and signing details.
+See the root `README-ID.md` for detailed features, deployment, signing, and remaining server/website-only operations.

@@ -111,13 +111,13 @@ private enum NativeTab: Int, CaseIterable, Identifiable {
 struct NativeRootView: View {
     @EnvironmentObject private var model: NativeAppModel
     @State private var selectedTab: NativeTab = .dashboard
-    @State private var showAppearance = false
+    @State private var showRecruitment = false
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: model.theme.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [Color(white: 0.012), Color(white: 0.065), Color(white: 0.018)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .overlay(alignment: .topTrailing) {
-                    Circle().fill(Color.white.opacity(0.08)).frame(width: 250, height: 250).blur(radius: 65).offset(x: 90, y: -110)
+                    Circle().fill(Color.white.opacity(0.028)).frame(width: 250, height: 250).blur(radius: 75).offset(x: 90, y: -110)
                 }
                 .ignoresSafeArea()
 
@@ -125,10 +125,10 @@ struct NativeRootView: View {
                 topBar
                 Group {
                     switch selectedTab {
-                    case .dashboard: NativeDashboardView()
+                    case .dashboard: NativeDashboardView(onRecruitment: { showRecruitment = true })
                     case .stations: NativeStationsView()
-                    case .admin: NativeAdminConsoleView(mode: .admin)
-                    case .director: NativeAdminConsoleView(mode: .director)
+                    case .admin: NativeManagementConsoleView(mode: .admin)
+                    case .director: NativeManagementConsoleView(mode: .director)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -140,7 +140,7 @@ struct NativeRootView: View {
                     .padding(.bottom, 3)
             }
         }
-        .sheet(isPresented: $showAppearance) { NativeAppearanceSheet() .environmentObject(model) }
+        .sheet(isPresented: $showRecruitment) { NativeRecruitmentApplicantView() }
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: selectedTab)
         .preferredColorScheme(.dark)
     }
@@ -155,21 +155,12 @@ struct NativeRootView: View {
                 Text("ONE APP · NATIVE EXPERIENCE").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.1).foregroundStyle(.white.opacity(0.62))
             }
             Spacer()
-            Button { showAppearance = true } label: {
-                Image(systemName: "circle.lefthalf.filled")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(.white.opacity(0.12), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.20), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
             Button { Task { await model.refreshSchedule() } } label: {
                 Image(systemName: model.isLoading ? "arrow.2.circlepath" : "arrow.clockwise")
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 42, height: 42)
-                    .background(.white.opacity(0.12), in: Circle())
+                    .background(.black.opacity(0.16), in: Circle())
                     .overlay(Circle().stroke(.white.opacity(0.20), lineWidth: 1))
             }
             .buttonStyle(.plain)
@@ -186,81 +177,123 @@ private struct NativeLiquidTabBar: View {
     @Namespace private var glassNamespace
 
     var body: some View {
-        Group {
+        GeometryReader { proxy in
+            Group {
 #if compiler(>=6.2)
-            if #available(iOS 26.0, *) {
-                liquidGlassBar
-            } else {
-                fallbackBar
-            }
+                if #available(iOS 26.0, *) { liquidGlassBar(width: proxy.size.width) }
+                else { fallbackBar(width: proxy.size.width) }
 #else
-            fallbackBar
+                fallbackBar(width: proxy.size.width)
 #endif
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(height: 70)
         .padding(.bottom, 2)
     }
 
 #if compiler(>=6.2)
     @available(iOS 26.0, *)
-    private var liquidGlassBar: some View {
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 3) {
+    private func liquidGlassBar(width: CGFloat) -> some View {
+        GlassEffectContainer(spacing: 18) {
+            HStack(spacing: 2) {
                 ForEach(NativeTab.allCases) { tab in
                     Button {
-                        withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { selection = tab }
+                        withAnimation(.spring(response: 0.48, dampingFraction: 0.72, blendDuration: 0.18)) { selection = tab }
                     } label: {
-                        tabLabel(tab)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .contentShape(Capsule())
-                            .glassEffect(
-                                .regular.tint(selection == tab ? Color(red: 0.48, green: 0.34, blue: 0.82).opacity(0.48) : nil).interactive(),
-                                in: Capsule()
-                            )
-                            .glassEffectID(tab.rawValue, in: glassNamespace)
+                        ZStack {
+                            if selection == tab {
+                                Capsule()
+                                    .fill(.clear)
+                                    .glassEffect(.regular.interactive(), in: Capsule())
+                                    .glassEffectID("depo-active-nav-lens", in: glassNamespace)
+                                    .transition(.identity)
+                            }
+                            tabLabel(tab)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
+                        .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(7)
-            .glassEffect(.regular, in: Capsule())
+            .padding(6)
+            .glassEffect(.regular.interactive(), in: Capsule())
+            .overlay(Capsule().stroke(.white.opacity(0.26), lineWidth: 0.8))
+            .gesture(DragGesture(minimumDistance: 8)
+                .onChanged { value in
+                    let itemWidth = width / CGFloat(NativeTab.allCases.count)
+                    let index = min(max(Int(value.location.x / max(itemWidth, 1)), 0), NativeTab.allCases.count - 1)
+                    if selection.rawValue != index {
+                        withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.78)) {
+                            selection = NativeTab(rawValue: index) ?? .dashboard
+                        }
+                    }
+                }
+                .onEnded { value in
+                    let itemWidth = width / CGFloat(NativeTab.allCases.count)
+                    let index = min(max(Int(value.location.x / max(itemWidth, 1)), 0), NativeTab.allCases.count - 1)
+                    withAnimation(.spring(response: 0.46, dampingFraction: 0.70, blendDuration: 0.18)) {
+                        selection = NativeTab(rawValue: index) ?? .dashboard
+                    }
+                })
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, 1)
     }
 #endif
 
-    private var fallbackBar: some View {
-        HStack(spacing: 3) {
+    private func fallbackBar(width: CGFloat) -> some View {
+        HStack(spacing: 2) {
             ForEach(NativeTab.allCases) { tab in
                 Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { selection = tab }
+                    withAnimation(.spring(response: 0.48, dampingFraction: 0.72)) { selection = tab }
                 } label: {
-                    tabLabel(tab)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background {
-                            if selection == tab {
-                                Capsule().fill(.white.opacity(0.15))
-                                    .overlay(Capsule().stroke(.white.opacity(0.24), lineWidth: 1))
-                            }
+                    ZStack {
+                        if selection == tab {
+                            Capsule().fill(.white.opacity(0.13))
+                                .overlay(Capsule().stroke(.white.opacity(0.27), lineWidth: 0.9))
+                                .shadow(color: .white.opacity(0.08), radius: 9, y: 0)
+                                .matchedGeometryEffect(id: "depo-fallback-nav-lens", in: glassNamespace)
                         }
+                        tabLabel(tab).frame(maxWidth: .infinity).padding(.vertical, 8)
+                    }
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(7)
+        .padding(6)
         .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.30), lineWidth: 1))
-        .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
+        .background(.black.opacity(0.10), in: Capsule())
+        .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 0.9))
+        .shadow(color: .black.opacity(0.18), radius: 18, y: 7)
+        .gesture(DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                let itemWidth = width / CGFloat(NativeTab.allCases.count)
+                let index = min(max(Int(value.location.x / max(itemWidth, 1)), 0), NativeTab.allCases.count - 1)
+                if selection.rawValue != index {
+                    withAnimation(.interactiveSpring(response: 0.26, dampingFraction: 0.78)) { selection = NativeTab(rawValue: index) ?? .dashboard }
+                }
+            }
+            .onEnded { value in
+                let itemWidth = width / CGFloat(NativeTab.allCases.count)
+                let index = min(max(Int(value.location.x / max(itemWidth, 1)), 0), NativeTab.allCases.count - 1)
+                withAnimation(.spring(response: 0.46, dampingFraction: 0.70)) { selection = NativeTab(rawValue: index) ?? .dashboard }
+            })
+        .padding(.horizontal, 1)
     }
 
     private func tabLabel(_ tab: NativeTab) -> some View {
         VStack(spacing: 5) {
-            Image(systemName: tab.symbol).font(.system(size: 17, weight: selection == tab ? .semibold : .regular))
-            Text(tab.title).font(.system(size: 9, weight: selection == tab ? .bold : .medium, design: .rounded))
+            Image(systemName: tab.symbol)
+                .font(.system(size: 17, weight: selection == tab ? .semibold : .regular))
+                .symbolEffect(.bounce, value: selection == tab)
+            Text(tab.title)
+                .font(.system(size: 9, weight: selection == tab ? .bold : .medium, design: .rounded))
         }
-        .foregroundStyle(selection == tab ? .white : .white.opacity(0.66))
-        .frame(minHeight: 42)
+        .foregroundStyle(selection == tab ? .white : .white.opacity(0.70))
+        .frame(minHeight: 43)
     }
 }
 
@@ -268,6 +301,7 @@ private struct NativeLiquidTabBar: View {
 
 private struct NativeDashboardView: View {
     @EnvironmentObject private var model: NativeAppModel
+    let onRecruitment: () -> Void
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { clock in
@@ -281,6 +315,21 @@ private struct NativeDashboardView: View {
                     stationPicker
                     scheduleCard(at: clock.date)
                     upcomingCard(at: clock.date)
+                    Button(action: onRecruitment) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "person.badge.plus").font(.system(size: 16, weight: .semibold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Recruitment Admin").font(.system(size: 12, weight: .semibold))
+                                Text("Pendaftaran dan pemeriksaan status lamaran").font(.system(size: 9)).foregroundStyle(.white.opacity(0.62))
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .padding(14)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+                    }.buttonStyle(.plain)
                     HStack(spacing: 8) {
                         Image(systemName: "iphone.gen3.radiowaves.left.and.right")
                         Text("Widget Home Screen sudah termasuk di dalam aplikasi. Tambahkan melalui galeri widget iOS.")
@@ -312,7 +361,7 @@ private struct NativeDashboardView: View {
             }
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "tram.fill").font(.system(size: 15)).foregroundStyle(Color(red: 0.83, green: 0.77, blue: 1))
+                Image(systemName: "tram.fill").font(.system(size: 15)).foregroundStyle(Color.white.opacity(0.78))
                 VStack(alignment: .leading, spacing: 2) {
                     Text("STASIUN YANG DIPANTAU").font(.system(size: 8, weight: .heavy, design: .monospaced)).tracking(1).foregroundStyle(.white.opacity(0.58))
                     Text(selectedStation?.name ?? "Stasiun Delanggu").font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -336,7 +385,7 @@ private struct NativeDashboardView: View {
                 Text(state.event?.label ?? (state.available ? "JADWAL BERIKUTNYA" : "MENUNGGU JADWAL"))
                     .font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1)
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(Color(red: 0.42, green: 0.31, blue: 0.71).opacity(0.45), in: Capsule())
+                    .background(Color.white.opacity(0.12), in: Capsule())
                 Spacer()
                 Text(selectedStation?.code ?? "DL").font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundStyle(.white.opacity(0.72))
             }
@@ -465,7 +514,7 @@ private struct NativeStationsView: View {
                                         .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.58))
                                 }
                                 Spacer()
-                                if station.id == model.selectedStationID { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color(red: 0.72, green: 0.96, blue: 0.84)) }
+                                if station.id == model.selectedStationID { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.white.opacity(0.86)) }
                                 else { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.42)) }
                             }
                             .padding(11)
@@ -489,201 +538,5 @@ private struct NativeStationsView: View {
             .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 18)
         }
         .refreshable { await model.refreshStations() }
-    }
-}
-
-// MARK: - Appearance palette (same theme family as native widgets and website presets)
-
-private struct NativeAppearanceSheet: View {
-    @EnvironmentObject private var model: NativeAppModel
-    @Environment(\.dismiss) private var dismiss
-    private let columns = [GridItem(.flexible()), GridItem(.flexible())]
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 11) {
-                    ForEach(WidgetTheme.allCases.filter { $0 != .systemDefault }, id: \.rawValue) { theme in
-                        Button {
-                            model.chooseTheme(theme)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                LinearGradient(colors: theme.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                                    .frame(height: 58).clipShape(RoundedRectangle(cornerRadius: 12))
-                                HStack {
-                                    Text(theme.label).font(.system(size: 11, weight: .semibold, design: .rounded))
-                                    Spacer()
-                                    if model.theme == theme { Image(systemName: "checkmark.circle.fill").foregroundStyle(.mint) }
-                                }
-                            }
-                            .padding(9)
-                            .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 16))
-                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(.white.opacity(model.theme == theme ? 0.36 : 0.12), lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(16)
-            }
-            .background(LinearGradient(colors: model.theme.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-            .navigationTitle("Warna latar")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Selesai") { dismiss() } } }
-        }
-        .preferredColorScheme(.dark)
-        .presentationDetents([.medium, .large])
-    }
-}
-
-// MARK: - Native Admin and Director consoles
-
-private struct NativeAdminConsoleView: View {
-    enum Mode { case admin, director }
-    let mode: Mode
-    @EnvironmentObject private var model: NativeAppModel
-    @State private var role = "station"
-    @State private var stationID = "delanggu"
-    @State private var password = ""
-    @State private var token = ""
-    @State private var selectedAction = "saveSchedules"
-    @State private var payloadText = ""
-    @State private var status = "Masuk menggunakan akun yang sesuai. Sesi hanya disimpan di memori aplikasi."
-    @State private var busy = false
-
-    private var isDirector: Bool { mode == .director }
-    private var actions: [String] {
-        if isDirector {
-            return ["getRecruitmentAdminData", "saveRecruitmentSettings", "listRecruitmentApplications", "updateRecruitmentApplicationStatus", "deleteRecruitmentApplication", "resendRecruitmentDecisionEmail", "saveSetting", "saveStation", "createStation", "deleteStation", "setStationPassword"]
-        }
-        return ["saveSchedules", "saveBanner", "setStationPassword"]
-    }
-
-    var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(isDirector ? "Direktur" : "Admin").font(.system(size: 28, weight: .bold, design: .rounded))
-                    Text(isDirector ? "Ruang kendali Direktur Depo Kereta." : "Pengelolaan operasional stasiun.")
-                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.66))
-                }
-                if token.isEmpty { loginCard } else { actionCard }
-            }
-            .padding(.horizontal, 18).padding(.top, 10).padding(.bottom, 20)
-        }
-    }
-
-    private var loginCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("AUTENTIKASI", systemImage: "lock.shield.fill")
-                .font(.system(size: 10, weight: .heavy, design: .monospaced)).foregroundStyle(Color(red: 0.83, green: 0.77, blue: 1))
-            if !isDirector {
-                Picker("Jenis akun", selection: $role) {
-                    Text("Admin Stasiun").tag("station")
-                    Text("Admin Master").tag("master")
-                }
-                .pickerStyle(.segmented)
-                if role == "station" {
-                    Picker("Stasiun", selection: $stationID) {
-                        ForEach(model.stations) { station in Text("\(station.name) · \(station.code)").tag(station.id) }
-                    }
-                    .tint(.white)
-                }
-            } else {
-                Text("Login menggunakan kredensial Direktur yang diverifikasi oleh server.")
-                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.64))
-            }
-            SecureField("Password", text: $password)
-                .textContentType(.password)
-                .padding(13)
-                .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-            Button {
-                Task { await login() }
-            } label: {
-                HStack { if busy { ProgressView().tint(.white) }; Text("Masuk") }
-                    .font(.system(size: 13, weight: .bold)).frame(maxWidth: .infinity).padding(13)
-                    .background(LinearGradient(colors: [Color(red: 0.43, green: 0.32, blue: 0.73), Color(red: 0.31, green: 0.25, blue: 0.56)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 14))
-            }
-            .buttonStyle(.plain).disabled(busy || password.isEmpty)
-            Text(status).font(.system(size: 10)).foregroundStyle(.white.opacity(0.68))
-        }
-        .padding(16)
-        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
-    }
-
-    private var actionCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("SESI AKTIF").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(.mint)
-                    Text(isDirector ? "Direktur" : (role == "master" ? "Admin Master" : "Admin Stasiun · \(stationID)"))
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
-                }
-                Spacer()
-                Button("Keluar") { token = ""; password = ""; status = "Sesi sudah ditutup." }
-                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.78))
-            }
-            Picker("Operasi native", selection: $selectedAction) {
-                ForEach(actions, id: \.self) { Text($0).tag($0) }
-            }
-            .tint(.white)
-            Text("Payload JSON").font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(.white.opacity(0.66))
-            TextEditor(text: $payloadText)
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(8)
-                .frame(minHeight: 150)
-                .background(.black.opacity(0.24), in: RoundedRectangle(cornerRadius: 13))
-                .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.14), lineWidth: 1))
-            Button {
-                Task { await runAction() }
-            } label: {
-                HStack { if busy { ProgressView().tint(.white) }; Text("Jalankan operasi") }
-                    .font(.system(size: 12, weight: .bold)).frame(maxWidth: .infinity).padding(12)
-                    .background(Color(red: 0.36, green: 0.30, blue: 0.64), in: RoundedRectangle(cornerRadius: 13))
-            }
-            .buttonStyle(.plain).disabled(busy)
-            Text(status).font(.system(size: 10, design: .monospaced)).foregroundStyle(.white.opacity(0.72)).textSelection(.enabled)
-            Text("Server tetap memeriksa token, role, dan izin setiap operasi. Payload harus berupa JSON sesuai aksi yang dipilih. Untuk saveSchedules, field schedules wajib berupa array agar data jadwal lama tidak terhapus akibat payload kosong.")
-                .font(.system(size: 9)).foregroundStyle(.white.opacity(0.52))
-        }
-        .padding(16)
-        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(.white.opacity(0.18), lineWidth: 1))
-    }
-
-    private func login() async {
-        busy = true; defer { busy = false }
-        do {
-            let selectedRole = isDirector ? "zero" : role
-            let selectedStation = !isDirector && selectedRole == "station" ? stationID : nil
-            token = try await NativeManagementAPI.login(role: selectedRole, stationID: selectedStation, password: password)
-            password = ""
-            selectedAction = isDirector ? "getRecruitmentAdminData" : "saveSchedules"
-            status = "Sesi aktif. Pilih operasi native yang ingin dijalankan."
-        } catch { status = error.localizedDescription }
-    }
-
-    private func runAction() async {
-        guard let data = payloadText.data(using: .utf8),
-              let json = try? JSONSerialization.jsonObject(with: data),
-              let object = json as? [String: Any] else {
-            status = "Payload harus berupa objek JSON yang valid."
-            return
-        }
-        if selectedAction == "saveSchedules" && !(object["schedules"] is [Any]) {
-            status = "Ditolak: saveSchedules wajib mengirim array schedules. Tidak ada perubahan dilakukan."
-            return
-        }
-        if role == "station", let target = object["stationId"] as? String, target != stationID {
-            status = "Ditolak: sesi Admin Stasiun hanya dapat mengelola \(stationID)."
-            return
-        }
-        busy = true; defer { busy = false }
-        do {
-            let response = try await NativeManagementAPI.run(action: selectedAction, payload: object, token: token)
-            let data = try JSONSerialization.data(withJSONObject: response, options: [.prettyPrinted, .sortedKeys])
-            status = String(data: data, encoding: .utf8) ?? "Operasi berhasil."
-        } catch { status = "Gagal: \(error.localizedDescription)" }
     }
 }

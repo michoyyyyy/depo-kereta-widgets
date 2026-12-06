@@ -695,6 +695,38 @@ module.exports = async function handler(req, res) {
     }
 
     const session = verifyToken(req);
+    if (action === 'getStationAdminData') {
+      const stationId = String(body.stationId || '');
+      if (session.role === 'station') authorizeStation(session, stationId);
+      else authorizeGlobal(session);
+      if (!/^[a-z][a-z0-9]*$/.test(stationId)) {
+        const error = new Error('ID stasiun tidak valid.'); error.statusCode = 400; throw error;
+      }
+      const [stationRows, scheduleRows, bannerRows] = await Promise.all([
+        supabaseRequest('stations?select=id,code,name,short_name,elevation,daop,corridor,metadata,default_banner,is_active,sort_order,last_updated&id=eq.' + encodeURIComponent(stationId) + '&limit=1', 'GET'),
+        supabaseRequest('train_schedules?select=sort_order,is_active,schedule_data&station_id=eq.' + encodeURIComponent(stationId) + '&order=sort_order.asc&limit=10000', 'GET'),
+        supabaseRequest('station_banners?select=banner&station_id=eq.' + encodeURIComponent(stationId) + '&limit=1', 'GET')
+      ]);
+      const station = Array.isArray(stationRows) ? stationRows[0] : null;
+      if (!station) { const error = new Error('Stasiun tidak ditemukan.'); error.statusCode = 404; throw error; }
+      return json(res, 200, {
+        station,
+        schedules: Array.isArray(scheduleRows) ? scheduleRows : [],
+        banner: Array.isArray(bannerRows) && bannerRows[0] && bannerRows[0].banner
+          ? bannerRows[0].banner
+          : (station.default_banner || { active: false, tone: 'neutral', title: '', text: '' })
+      });
+    }
+    if (action === 'getDirectorAdminData') {
+      authorizeGlobal(session);
+      const [stationRows, settingRows] = await Promise.all([
+        supabaseRequest('stations?select=id,code,name,short_name,elevation,daop,corridor,metadata,default_banner,is_active,sort_order,last_updated&order=sort_order.asc&limit=1000', 'GET'),
+        supabaseRequest('app_settings?select=key,value&key=in.(on_going_update,last_updated_map)', 'GET')
+      ]);
+      const settings = {};
+      (Array.isArray(settingRows) ? settingRows : []).forEach(row => { settings[row.key] = row.value; });
+      return json(res, 200, { stations: Array.isArray(stationRows) ? stationRows : [], settings });
+    }
     if (action === 'getRecruitmentAdminData') {
       authorizeRecruitmentZero(session);
       const settings = await getRecruitmentSettings();

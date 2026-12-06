@@ -46,13 +46,37 @@ test("native widgets use the public widget endpoint without embedding backend cr
 test("Android APK is a native-first app with four tabs and a bundled widget", () => {
   const main = read("widget-apps/android/app/src/main/java/id/depokereta/widget/MainActivity.java");
   const adminApi = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeAdminApi.java");
+  const management = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeManagementScreen.java");
+  const recruitment = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeRecruitmentScreen.java");
   const manifest = read("widget-apps/android/app/src/main/AndroidManifest.xml");
   assert.doesNotMatch(main, /WebView|https:\/\/depo-kereta\.vercel\.app\//);
   for (const label of ["Dashboard", "Stasiun", "Admin", "Direktur"]) assert.match(main, new RegExp(label));
   assert.match(main, /NativeAdminApi\.login/);
+  assert.match(main, /new NativeManagementScreen/);
   assert.match(main, /requestExactAlarmAccess/);
+  assert.match(main, /eightbitlab\.com\.blurview\.BlurView/);
+  assert.match(main, /setupWith\(appBlurTarget/);
+  assert.match(main, /setBlurRadius\(26f\)/);
+  for (const action of ["getStationAdminData", "saveSchedules", "saveBanner", "setStationPassword", "getRecruitmentAdminData", "saveRecruitmentSettings", "updateRecruitmentApplicationStatus", "createStation", "saveStation", "deleteStation", "last_updated_map"]) assert.match(management, new RegExp(action));
+  for (const action of ["getRecruitmentPublicState", "submitRecruitmentApplication", "getRecruitmentApplicationStatus"]) assert.match(recruitment, new RegExp(action));
+  assert.match(recruitment, /recruitmentOpen = enabled && open/);
+  assert.match(recruitment, /submitButton\.setEnabled\(recruitmentOpen\)/);
+  assert.match(recruitment, /countdownTicker/);
+  assert.match(management, /recruitmentFilter/);
+  assert.match(management, /showEditStationDialog/);
+  assert.doesNotMatch(main + management, /Payload JSON|Jalankan operasi/);
   assert.match(manifest, /\.TrainWidgetProvider/);
   assert.match(manifest, /\.WidgetBoundaryReceiver/);
+  const androidGradle = read("widget-apps/android/app/build.gradle.kts");
+  const androidSettings = read("widget-apps/android/settings.gradle.kts");
+  assert.match(androidGradle, /com\.github\.Dimezis:BlurView:version-3\.2\.0/);
+  assert.match(androidSettings, /https:\/\/jitpack\.io/);
+  const androidRootGradle = read("widget-apps/android/build.gradle.kts");
+  const workflow = read(".github/workflows/build-one-app.yml");
+  assert.match(androidRootGradle, /id\(\"com\.android\.application\"\) version \"8\.9\.1\"/);
+  assert.match(androidGradle, /compileSdk = 36/);
+  assert.match(workflow, /gradle-version: \"8\.11\.1/);
+  assert.match(workflow, /platforms;android-36/);
   assert.doesNotMatch(manifest, /WidgetControlActivity/);
   assert.match(adminApi, /Authorization/);
 });
@@ -61,6 +85,7 @@ test("iOS IPA is a native-first app with four tabs, real Liquid Glass and bundle
   const app = read("widget-apps/ios/App/DepoKeretaWidgetApp.swift");
   const native = read("widget-apps/ios/App/NativeAppViews.swift");
   const management = read("widget-apps/ios/App/NativeManagementAPI.swift");
+  const managementViews = read("widget-apps/ios/App/NativeManagementViews.swift");
   const project = read("widget-apps/ios/project.yml");
   assert.match(app, /NativeRootView/);
   assert.doesNotMatch(app + native, /WKWebView|DepoPortalView|OfflineManagerView/);
@@ -70,6 +95,15 @@ test("iOS IPA is a native-first app with four tabs, real Liquid Glass and bundle
   assert.match(native, /#available\(iOS 26\.0, \*\)/);
   assert.match(native, /\.ultraThinMaterial/);
   assert.match(management, /Authorization/);
+  assert.match(managementViews, /schedulesSection/);
+  assert.match(managementViews, /recruitmentSection/);
+  assert.match(managementViews, /NativeRecruitmentApplicantView/);
+  assert.match(managementViews, /NativeStationEditSheet/);
+  assert.match(managementViews, /saveStation\(stationID:/);
+  assert.match(managementViews, /getDirectorAdminData/);
+  assert.match(managementViews, /glassEffectID/);
+  assert.match(managementViews, /\.task\(id: opensAt\)/);
+  assert.doesNotMatch(managementViews, /Payload JSON/);
   assert.match(project, /DepoKeretaWidgetExtension/);
 });
 
@@ -99,4 +133,37 @@ test("countdown expiry advances from a precomputed local timeline on both platfo
   assert.match(api, /available: false, train: null, event: null/);
   assert.match(api, /buildTimeline/);
   assert.match(api, /WIDGET_TRANSITION_GRACE_MS/);
+});
+
+
+test("Director native workspace includes Global controls, Locotrack, Analytics, and safe bulk operations", () => {
+  const android = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeManagementScreen.java");
+  const androidLoco = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeLocotrackPanel.java");
+  const androidApi = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeAdminApi.java");
+  const ios = read("widget-apps/ios/App/NativeManagementViews.swift");
+  const iosApi = read("widget-apps/ios/App/NativeManagementAPI.swift");
+  for (const feature of ["renderGlobalControls", "Aktifkan semua jadwal KLB", "saveGlobalBanner", "Data jadwal ", "analyticsPayload", "NativeAdminApi.analytics"]) assert.ok(android.includes(feature), `Android missing ${feature}`);
+  for (const feature of ["Locotrack Live", "add-access", "set-access", "delete-access", "Tes Status Live", "Tes Event Logger"]) assert.ok(androidLoco.includes(feature), `Android Locotrack missing ${feature}`);
+  assert.match(androidApi, /locotrackAccessMutation/);
+  assert.match(androidApi, /locotrackSnapshot/);
+  assert.match(androidApi, /\/analytics/);
+  for (const feature of ["globalControlSection", "runGlobalScheduleOperation", "locotrackSection", "applyGlobalBanner", "loadLocotrackSnapshot", "analyticsPayload", "showScheduleImporter"]) assert.ok(ios.includes(feature), `iOS missing ${feature}`);
+  assert.ok(ios.includes("Data jadwal \\(station.id) tidak lengkap"));
+  assert.match(iosApi, /locotrackAccessMutation/);
+  assert.match(iosApi, /locotrackSnapshot/);
+  assert.match(iosApi, /appendingPathComponent\("analytics"\)/);
+});
+
+test("native schedule backup and restore use structured file pickers and safe validation", () => {
+  const android = read("widget-apps/android/app/src/main/java/id/depokereta/widget/NativeManagementScreen.java");
+  const androidMain = read("widget-apps/android/app/src/main/java/id/depokereta/widget/MainActivity.java");
+  const ios = read("widget-apps/ios/App/NativeManagementViews.swift");
+  assert.match(android, /exportScheduleBackup/);
+  assert.match(android, /importSchedulesJson/);
+  assert.match(android, /10000/);
+  assert.match(androidMain, /ACTION_OPEN_DOCUMENT/);
+  assert.match(androidMain, /REQUEST_RESTORE_SCHEDULE_BACKUP/);
+  assert.match(ios, /fileImporter/);
+  assert.match(ios, /allowsMultipleSelection: false/);
+  assert.match(ios, /raw\.count <= 10000/);
 });
