@@ -1,0 +1,15 @@
+{
+  "functions": {
+    "api/push-worker.js": {
+      "maxDuration": 60
+    }
+  },
+  "schedules": {
+    "push-worker": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Jakarta",
+      "path": "/api/push-worker",
+      "requestMethod": "POST"
+    }
+  }
+}

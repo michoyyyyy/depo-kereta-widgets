@@ -111,8 +111,16 @@ struct TrainWidgetProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: WidgetSelectionIntent, in context: Context) async -> Timeline<TrainWidgetEntry> {
+        let now = Date()
         let entry = await loadEntry(configuration)
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
+        // Ask WidgetKit to resolve the next train immediately after this event expires.
+        // WidgetKit may defer reloads according to its system timeline budget.
+        let nextUpdate: Date
+        if let target = entry.targetDate, target > now {
+            nextUpdate = target.addingTimeInterval(1.5)
+        } else {
+            nextUpdate = now.addingTimeInterval(60)
+        }
         return Timeline(entries: [entry], policy: .after(nextUpdate))
     }
 

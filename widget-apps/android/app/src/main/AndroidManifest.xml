@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:allowBackup="false"
-        android:label="Depo Kereta Widget"
+        android:label="Depo Kereta"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/AppTheme"
@@ -18,6 +18,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".WidgetControlActivity"
+            android:exported="false"
+            android:label="Widget &amp; Offline Center"
+            android:theme="@style/AppTheme" />
         <activity
             android:name=".WidgetConfigActivity"
             android:exported="true"

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="Depo Kereta notification">
+  <g fill="#fff">
+    <path d="M19 10h34a7 7 0 0 1 7 7v25a12 12 0 0 1-12 12H24A12 12 0 0 1 12 42V17a7 7 0 0 1 7-7Zm1 8v13h32V18H20Zm0 19v5a4 4 0 0 0 4 4h4v-9h-8Zm20 0v9h4a4 4 0 0 0 4-4v-5h-8Z"/>
+    <path d="M23 58h5l-7 9h-5l7-9Zm26 0h5l7 9h-5l-7-9Z"/>
+  </g>
+</svg>

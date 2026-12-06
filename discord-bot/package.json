@@ -1,0 +1,19 @@
+{
+  "name": "depo-kereta-discord-bot",
+  "version": "1.4.0",
+  "private": true,
+  "description": "Discord bot untuk informasi GAPEKA 2026, Locotrack, dan administrasi Depo Kereta.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "deploy": "node src/deploy-commands.js",
+    "check": "node --check src/index.js && node --check src/deploy-commands.js && node --check src/commands.js && node --check src/handlers.js && node --check src/services/data.js && node --check src/services/locotrack.js && node --check src/services/locotrack-monitor.js && node --check src/services/event-outbox.js && node --check src/services/admin-api.js && node --check src/services/train-classifier.js && node --check src/services/presence.js && node --check src/services/archive.js && node --check src/services/community.js && node --check src/services/reports.js && node --check src/services/command-registration.js && node --check src/ui/embeds.js && node --test"
+  },
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "dependencies": {
+    "discord.js": "^14.21.0",
+    "dotenv": "^16.4.7"
+  }
+}

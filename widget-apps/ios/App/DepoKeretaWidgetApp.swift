@@ -3,10 +3,27 @@ import WidgetKit
 
 @main
 struct DepoKeretaWidgetApp: App {
+    @State private var selectedTab = 0
+    @State private var portalURL = URL(string: "https://depo-kereta.vercel.app/")!
+
     var body: some Scene {
         WindowGroup {
-            OfflineManagerView()
-                .preferredColorScheme(.dark)
+            TabView(selection: $selectedTab) {
+                DepoPortalView(url: portalURL)
+                    .tabItem { Label("Portal", systemImage: "house.fill") }
+                    .tag(0)
+
+                OfflineManagerView()
+                    .tabItem { Label("Widget & Offline", systemImage: "square.grid.2x2.fill") }
+                    .tag(1)
+            }
+            .tint(Color(red: 0.43, green: 0.88, blue: 0.78))
+            .preferredColorScheme(.dark)
+            .onOpenURL { incoming in
+                guard incoming.host == "depo-kereta.vercel.app" else { return }
+                portalURL = incoming
+                selectedTab = 0
+            }
         }
     }
 }
@@ -26,7 +43,10 @@ private struct OfflineManagerView: View {
         ZStack {
             appBackground
             pageContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(appBackground)
         .task {
             await reloadCachedSummary()
         }
@@ -50,7 +70,10 @@ private struct OfflineManagerView: View {
                 infoCard
             }
             .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.clear)
     }
 
     private var themeCard: some View {
@@ -139,14 +162,14 @@ private struct OfflineAppHeader: View {
                 .overlay(headerLogoBorder)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("DEPO KERETA · WIDGET CONTROL")
+                Text("DEPO KERETA · WIDGET CENTER")
                     .font(.system(size: 10, weight: .heavy, design: .rounded))
                     .tracking(1.5)
                     .foregroundStyle(Color(hex: 0xA8E9DB))
-                Text("Depo Kereta Widget")
+                Text("Widget & Offline Center")
                     .font(.system(size: 23, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                Text("Tema dan offline multi-stasiun.")
+                Text("Atur tampilan, stasiun, dan data offline.")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.72))
             }

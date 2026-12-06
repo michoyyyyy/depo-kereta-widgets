@@ -69,14 +69,23 @@ java_root = android / "java/id/depokereta/widget"
 store_java = (java_root / "WidgetDataStore.java").read_text(encoding="utf-8")
 config_java = (java_root / "WidgetConfigActivity.java").read_text(encoding="utf-8")
 main_java = (java_root / "MainActivity.java").read_text(encoding="utf-8")
+control_java = (java_root / "WidgetControlActivity.java").read_text(encoding="utf-8")
 renderer_java = (java_root / "WidgetRenderer.java").read_text(encoding="utf-8")
 boot_java = (java_root / "WidgetBootReceiver.java").read_text(encoding="utf-8")
 require("downloadAllStations" in store_java and all(x in store_java for x in ('"next"', '"arrival"', '"departure"')),
         "Android full multi-station offline downloader is missing")
 require("offline_stations" in config_java and "loadCachedStations" in config_java,
         "Android widget configuration must load station list from local cache")
-require("renderThemeGrid" in main_java and "putString(\"theme\"" in main_java,
+require("renderThemeGrid" in control_java and "putString(\"theme\"" in control_java,
         "Android persistent gradient theme picker is missing")
+require("setFillViewport(true)" in control_java and "R.drawable.app_background" in control_java,
+        "Android widget/offline control screen must fill the full viewport with its gradient background")
+require("WebView" in main_java and "https://depo-kereta.vercel.app/" in main_java,
+        "Android unified app must provide the Depo Kereta website portal")
+require("WidgetControlActivity" in main_java,
+        "Android unified app must open the native widget/offline center")
+require((android / "res/drawable/app_background.xml").exists(),
+        "Android full-screen app background drawable is missing")
 require((android / "res/mipmap-xxxhdpi/ic_launcher.png").exists() and (ROOT / "assets/logo/depo-kereta-logo-1024.png").exists(),
         "Android launcher/app logo is missing")
 require((android / "res/mipmap-anydpi-v26/ic_launcher.xml").exists(), "Android adaptive launcher icon is missing")
@@ -108,6 +117,7 @@ for plist in plist_paths:
 swift_widget = (ios / "WidgetExtension/DepoKeretaWidget.swift").read_text(encoding="utf-8")
 swift_shared = (ios / "Shared/WidgetSharedStore.swift").read_text(encoding="utf-8")
 swift_app = (ios / "App/DepoKeretaWidgetApp.swift").read_text(encoding="utf-8")
+swift_portal = (ios / "App/DepoPortalView.swift").read_text(encoding="utf-8")
 require(all(x in swift_widget for x in (".accessoryRectangular", ".accessoryCircular", ".accessoryInline")),
         "iOS Lock Screen accessory families are incomplete")
 require("withFractionalSeconds" in swift_shared and "parseDate" in swift_shared,
@@ -124,10 +134,20 @@ require("return UserDefaults.standard" in swift_shared,
         "iOS extension needs a persistent local fallback when App Group is unavailable")
 require("hasSharedContainer" in swift_app,
         "iOS companion app must explain whether App Group sharing is active")
+require("TabView" in swift_app and "DepoPortalView" in swift_app and "OfflineManagerView" in swift_app,
+        "iOS unified app must combine the portal and native widget settings in one app")
+require("WKWebView" in swift_portal and "depo-kereta.vercel.app" in swift_portal,
+        "iOS unified app must include the Depo Kereta website portal")
+require("maxHeight: .infinity" in swift_app and "maxWidth: .infinity" in swift_app,
+        "iOS app root/scroll view must expand to the available screen size")
 require(re.search(r"(?m)^\s*@main\s*$\n\s*struct\s+DepoKeretaWidgetApp\s*:\s*App\b", swift_app) is not None,
         "iOS companion app entry point @main is missing")
 require("diagnostic" in swift_widget and "decodePayloadLenient" in swift_shared,
         "iOS widget API diagnostics/tolerant decoder are missing")
+require("target.addingTimeInterval(1.5)" in swift_widget,
+        "iOS widget should request a timeline refresh immediately after the event countdown expires")
+require("scheduleBoundaryRefresh" in (java_root / "WidgetRefreshWorker.java").read_text(encoding="utf-8"),
+        "Android widget should schedule an online refresh at the current event boundary")
 require("decodeStationsLenient" in swift_shared and "isTransient" in swift_shared,
         "iOS station decoding and transient network retry are missing")
 require("diagnosticText(for: error)" in swift_widget,
@@ -146,7 +166,7 @@ require(len(list((android / "res/drawable").glob("widget_theme_*.xml"))) == 23,
 
 # Build config and API setup.
 require((ROOT / "scripts/configure_widget_api.py").exists(), "Missing widget API configuration script")
-workflow = ROOT / ".github/workflows/build-widgets.yml"
+workflow = ROOT / ".github/workflows/build-one-app.yml"
 require(workflow.exists(), "Missing GitHub Actions workflow")
 project = ios / "project.yml"
 require(project.exists(), "Missing XcodeGen project.yml")
@@ -154,6 +174,8 @@ if project.exists():
     project_text = project.read_text(encoding="utf-8")
     require("DepoKeretaWidgetExtension" in project_text and "Shared" in project_text,
             "XcodeGen project must compile shared store into app and widget extension")
+    require("INFOPLIST_KEY_UILaunchScreen_Generation: YES" in project_text,
+            "iOS app must generate a modern UILaunchScreen entry to avoid legacy display compatibility")
 
 if errors:
     for error in errors:
@@ -161,5 +183,5 @@ if errors:
     raise SystemExit(1)
 
 print("Depo Kereta Widget source validation passed.")
-print("Android: responsive Home/optional Keyguard layouts, 23 persistent themes, full multi-station offline cache, boot restore, app logo.")
-print("iOS: Small/Medium/Large + 3 Lock Screen families, route-only display, resilient API decoder/diagnostics, extension-local offline download, app icon.")
+print("Android: responsive Home/optional Keyguard layouts, full-viewport app screen, 23 persistent themes, full multi-station offline cache, boot restore, app logo.")
+print("iOS: full-screen launch configuration, Small/Medium/Large + 3 Lock Screen families, route-only display, resilient API decoder/diagnostics, extension-local offline download, app icon.")

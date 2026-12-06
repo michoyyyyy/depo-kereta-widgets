@@ -1,0 +1,5 @@
+Build contents
+- website/index.html
+- website/api/*.js (5 API files)
+- discord-bot/ complete project (source, tests, .env.example, PM2 config)
+- README.md with deployment steps and required external static PWA files note

@@ -1,178 +1,225 @@
 package id.depokereta.widget;
 
 import android.app.Activity;
-import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ImageView;
-import android.widget.ScrollView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-
 public class MainActivity extends Activity {
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private TextView status, cacheSummary;
-    private Button downloadButton;
-    private LinearLayout themeGrid;
-    private String selectedTheme = "midnight";
-    private boolean downloading = false;
+    private static final String WEBSITE_URL = "https://depo-kereta.vercel.app/";
+    private static final String WEBSITE_HOST = "depo-kereta.vercel.app";
+    private static final int FILE_CHOOSER_REQUEST = 4107;
+
+    private WebView webView;
+    private ProgressBar progressBar;
+    private ValueCallback<Uri[]> filePathCallback;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        getWindow().setStatusBarColor(Color.rgb(7, 11, 20));
+        getWindow().setNavigationBarColor(Color.rgb(7, 11, 20));
+        getWindow().getDecorView().setSystemUiVisibility(0);
         WidgetRefreshWorker.schedulePeriodic(this);
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(22, 28, 22, 28); root.setBackgroundColor(0xFF090D18);
-        LinearLayout brandRow = new LinearLayout(this); brandRow.setOrientation(LinearLayout.HORIZONTAL); brandRow.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView brandIcon = new ImageView(this); brandIcon.setImageResource(R.mipmap.ic_launcher); brandIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(64), dp(64)); iconParams.setMargins(0, 0, dp(14), 0); brandRow.addView(brandIcon, iconParams);
-        LinearLayout brandText = new LinearLayout(this); brandText.setOrientation(LinearLayout.VERTICAL);
-        brandText.addView(text("DEPO KERETA · WIDGET CONTROL", 10, 0xFF9DEBD8, true));
-        TextView title = text("Depo Kereta Widget", 23, 0xFFF5F7FC, true); title.setPadding(0, dp(4), 0, dp(3)); brandText.addView(title);
-        brandText.addView(text("Atur tema dan data offline multi-stasiun.", 12, 0xFFB7C2D8, false));
-        brandRow.addView(brandText, new LinearLayout.LayoutParams(0, -2, 1f)); root.addView(brandRow);
 
-        root.addView(section("TEMA TAMPILAN"));
-        TextView themeInfo = text("Pilih gradasi seperti di portal Depo Kereta. Pilihan disimpan otomatis di perangkat.", 13, 0xFFB7C2D8, false);
-        root.addView(themeInfo);
-        selectedTheme = WidgetDataStore.prefs(this).getString("theme", "midnight");
-        themeGrid = new LinearLayout(this); themeGrid.setOrientation(LinearLayout.VERTICAL); themeGrid.setPadding(0, dp(8), 0, dp(2));
-        root.addView(themeGrid);
-        renderThemeGrid();
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(Color.rgb(7, 11, 20));
 
-        root.addView(section("OFFLINE MANAGER"));
-        TextView explanation = text("Unduh data stasiun dan jadwal Berikutnya, Kedatangan, serta Keberangkatan saat online. Setelah tersimpan, kamu dapat berpindah stasiun ketika offline. Data akan tetap ada setelah HP restart.", 13, 0xFFB7C2D8, false); root.addView(explanation);
-        cacheSummary = text(cacheSummaryText(), 14, 0xFF9DEBD8, true); cacheSummary.setPadding(0, 12, 0, 6); root.addView(cacheSummary);
-        downloadButton = new Button(this); downloadButton.setText("Unduh Semua Stasiun untuk Offline"); root.addView(downloadButton); downloadButton.setOnClickListener(v -> beginOfflineDownload());
-        Button refresh = new Button(this); refresh.setText("Perbarui Widget Sekarang"); root.addView(refresh); refresh.setOnClickListener(v -> { WidgetRefreshWorker.enqueueNow(this); status.setText("Pembaruan dijadwalkan saat koneksi tersedia. Cache lama tetap aman."); });
-        status = text("Data dan tema disimpan di perangkat.", 12, 0xFFBBC6DA, false); status.setPadding(0, 10, 0, 6); root.addView(status);
-        TextView compatibility = text("Android Lock Screen: tampil jika versi Android dan launcher perangkat mendukung third-party keyguard widgets. Jika tidak tersedia, widget tetap bisa dipasang di Home Screen.", 11, 0xFF8290AA, false); compatibility.setPadding(0, 14, 0, 0); root.addView(compatibility);
-        scroll.addView(root); setContentView(scroll);
-        String preferred = getIntent().getStringExtra("station_id");
-        if (preferred != null) status.setText("Widget stasiun " + preferred + " dibuka. Gunakan menu edit widget untuk mengganti stasiun.");
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(16), dp(8), dp(12), dp(8));
+        header.setBackgroundColor(Color.rgb(9, 16, 29));
+
+        TextView brand = new TextView(this);
+        brand.setText("DEPO KERETA");
+        brand.setTextColor(Color.WHITE);
+        brand.setTextSize(17);
+        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        brand.setLetterSpacing(0.035f);
+        header.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1f));
+
+        Button widgetCenter = actionButton("Widget & Offline");
+        widgetCenter.setOnClickListener(v -> openWidgetCenter());
+        header.addView(widgetCenter, new LinearLayout.LayoutParams(-2, dp(42)));
+        page.addView(header, new LinearLayout.LayoutParams(-1, dp(58)));
+
+        FrameLayout webContainer = new FrameLayout(this);
+        webView = new WebView(this);
+        configureWebView();
+        webContainer.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+
+        progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(91, 215, 194)));
+        progressBar.setIndeterminate(false);
+        FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP);
+        webContainer.addView(progressBar, progressParams);
+
+        page.addView(webContainer, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER);
+        bottom.setPadding(dp(12), dp(6), dp(12), dp(6));
+        bottom.setBackgroundColor(Color.rgb(9, 16, 29));
+        Button portalButton = actionButton("Portal");
+        portalButton.setEnabled(false);
+        Button settingsButton = actionButton("Widget Center");
+        settingsButton.setOnClickListener(v -> openWidgetCenter());
+        bottom.addView(portalButton, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        bottom.addView(settingsButton, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        page.addView(bottom, new LinearLayout.LayoutParams(-1, dp(56)));
+
+        setContentView(page);
+        loadPortal(getIntent());
     }
 
-    private void renderThemeGrid() {
-        if (themeGrid == null) return;
-        themeGrid.removeAllViews();
-        for (int start = 0; start < WidgetDataStore.THEME_KEYS.length; start += 3) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            for (int column = start; column < Math.min(start + 3, WidgetDataStore.THEME_KEYS.length); column++) {
-                final int index = column;
-                String key = WidgetDataStore.THEME_KEYS[index];
-                int[] colors = themeColors(key);
-                TextView swatch = new TextView(this);
-                swatch.setText(WidgetDataStore.THEME_LABELS[index] + (key.equals(selectedTheme) ? "  ✓" : ""));
-                swatch.setTextColor(Color.WHITE);
-                swatch.setTextSize(11);
-                swatch.setTypeface(null, 1);
-                swatch.setGravity(Gravity.BOTTOM | Gravity.START);
-                swatch.setPadding(dp(10), dp(8), dp(8), dp(10));
-                GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR, colors);
-                background.setCornerRadius(dp(14));
-                background.setStroke(key.equals(selectedTheme) ? dp(2) : dp(1), key.equals(selectedTheme) ? 0xFFB8F5E8 : 0x665E6B83);
-                swatch.setBackground(background);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(66), 1f);
-                params.setMargins(dp(3), dp(3), dp(3), dp(3));
-                row.addView(swatch, params);
-                swatch.setOnClickListener(v -> {
-                    selectedTheme = key;
-                    WidgetDataStore.prefs(this).edit().putString("theme", key).apply();
-                    refreshAllWidgets();
-                    renderThemeGrid();
-                    status.setText("Tema " + WidgetDataStore.THEME_LABELS[index] + " tersimpan permanen di perangkat.");
-                });
+    private Button actionButton(String label) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(12);
+        button.setTextColor(Color.WHITE);
+        button.setAllCaps(false);
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(31, 54, 77)));
+        return button;
+    }
+
+    private void configureWebView() {
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setLoadsImagesAutomatically(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+
+        webView.setBackgroundColor(Color.rgb(7, 11, 20));
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return handleNavigation(request.getUrl());
             }
-            while (row.getChildCount() < 3) {
-                View spacer = new View(this);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(66), 1f);
-                params.setMargins(dp(3), dp(3), dp(3), dp(3));
-                row.addView(spacer, params);
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return handleNavigation(Uri.parse(url));
             }
-            themeGrid.addView(row);
-        }
-    }
+            @Override public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                progressBar.setVisibility(View.GONE);
+            }
+        });
 
-    private int[] themeColors(String key) {
-        switch (key) {
-            case "deep_navy": return new int[]{0xFF101B38, 0xFF263E7A};
-            case "ocean": return new int[]{0xFF103340, 0xFF087A8A};
-            case "blue_current": return new int[]{0xFF103C4C, 0xFF117F91};
-            case "teal": return new int[]{0xFF10433F, 0xFF187C72};
-            case "jade": return new int[]{0xFF174A48, 0xFF2D8177};
-            case "forest": return new int[]{0xFF233A2B, 0xFF466A43};
-            case "olive": return new int[]{0xFF3A3D25, 0xFF777746};
-            case "indigo": return new int[]{0xFF28234E, 0xFF51468B};
-            case "cobalt": return new int[]{0xFF17385D, 0xFF2767A5};
-            case "violet": return new int[]{0xFF292145, 0xFF694579};
-            case "plum": return new int[]{0xFF3D2439, 0xFF7E4168};
-            case "rose": return new int[]{0xFF482C40, 0xFFA05270};
-            case "burgundy": return new int[]{0xFF431F31, 0xFF772D48};
-            case "ember": return new int[]{0xFF4A2A20, 0xFFA4512E};
-            case "terracotta": return new int[]{0xFF503324, 0xFF986344};
-            case "amber": return new int[]{0xFF4B351B, 0xFF9C7135};
-            case "cocoa": return new int[]{0xFF3D2D26, 0xFF77553E};
-            case "graphite": return new int[]{0xFF202833, 0xFF566373};
-            case "steel": return new int[]{0xFF213847, 0xFF456D86};
-            case "arctic": return new int[]{0xFF193C4A, 0xFF4C8B9F};
-            case "aurora": return new int[]{0xFF1C3C3D, 0xFF4A817B};
-            case "sakura": return new int[]{0xFF4A3047, 0xFF986080};
-            default: return new int[]{0xFF152033, 0xFF2E4566};
-        }
-    }
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView view, int newProgress) {
+                progressBar.setProgress(newProgress);
+                progressBar.setVisibility(newProgress >= 100 ? View.GONE : View.VISIBLE);
+            }
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+                filePathCallback = callback;
+                Intent intent = params.createIntent();
+                try {
+                    startActivityForResult(intent, FILE_CHOOSER_REQUEST);
+                    return true;
+                } catch (ActivityNotFoundException error) {
+                    filePathCallback = null;
+                    return false;
+                }
+            }
+        });
 
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-
-    private TextView text(String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color); if (bold) t.setTypeface(null, 1); t.setPadding(0, 3, 0, 3); return t;
-    }
-    private TextView section(String title) {
-        TextView t = text(title, 11, 0xFF9DEBD8, true); t.setPadding(0, 24, 0, 8); return t;
-    }
-
-    private void beginOfflineDownload() {
-        if (downloading) return;
-        downloading = true; downloadButton.setEnabled(false); downloadButton.setText("Mengunduh…"); status.setText("Mengambil daftar stasiun…");
-        executor.execute(() -> {
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
             try {
-                int count = WidgetDataStore.downloadAllStations(this, (completed, total, cached, stationName) -> runOnUiThread(() -> {
-                    status.setText("Mengunduh " + stationName + " · " + completed + "/" + total + " permintaan · " + cached + " cache berhasil");
-                    cacheSummary.setText("Progres offline: " + Math.round(completed * 100f / Math.max(1,total)) + "% · " + WidgetDataStore.cachedPayloadCount(this) + "/" + total + " kartu jadwal");
-                }));
-                runOnUiThread(() -> status.setText("Selesai. " + count + " data jadwal tersimpan untuk penggunaan offline."));
-            } catch (Exception error) {
-                runOnUiThread(() -> status.setText("Unduhan tidak selesai: " + error.getMessage() + ". Cache lama tidak dihapus."));
-            } finally {
-                runOnUiThread(() -> { downloading = false; downloadButton.setEnabled(true); downloadButton.setText("Unduh / Perbarui Semua Stasiun"); cacheSummary.setText(cacheSummaryText() + " · " + lastDownloadLabel()); refreshAllWidgets(); });
-            }
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                startActivity(intent);
+            } catch (Exception ignored) { }
         });
     }
 
-    private String cacheSummaryText() {
-        int stationCount = WidgetDataStore.cachedStationCount(this);
-        int payloadCount = WidgetDataStore.cachedPayloadCount(this);
-        return "Cache siap: " + stationCount + " stasiun · " + payloadCount + " kartu jadwal";
+    private boolean handleNavigation(Uri uri) {
+        if (uri == null) return false;
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+        if (("https".equals(scheme) || "http".equals(scheme)) && WEBSITE_HOST.equals(host)) return false;
+        if ("about".equals(scheme) || "data".equals(scheme) || "blob".equals(scheme)) return false;
+        try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
+        return true;
     }
 
-    private String lastDownloadLabel() {
-        long when = WidgetDataStore.prefs(this).getLong("offline_download_at", 0L);
-        return when == 0 ? "belum pernah diunduh" : "update " + new SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(new Date(when));
+    private void loadPortal(Intent intent) {
+        String station = intent == null ? null : intent.getStringExtra("station_id");
+        String url = WEBSITE_URL;
+        if (station != null && station.matches("[a-zA-Z0-9_-]{1,48}")) url += "#" + Uri.encode(station);
+        webView.loadUrl(url);
     }
 
-    private void refreshAllWidgets() {
-        AppWidgetManager manager = AppWidgetManager.getInstance(this);
-        for (int id : TrainWidgetProvider.allWidgetIds(this)) TrainWidgetProvider.updateOne(this, manager, id);
+    private void openWidgetCenter() {
+        startActivity(new Intent(this, WidgetControlActivity.class));
     }
 
-    @Override protected void onDestroy() { super.onDestroy(); executor.shutdownNow(); }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        loadPortal(intent);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER_REQUEST && filePathCallback != null) {
+            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            filePathCallback.onReceiveValue(results);
+            filePathCallback = null;
+        }
+    }
+
+    @Override public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onPause() {
+        if (webView != null) webView.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+    }
+
+    @Override protected void onDestroy() {
+        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
+        if (webView != null) {
+            webView.stopLoading();
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 }

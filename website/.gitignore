@@ -1,0 +1,11 @@
+.vercel/
+.env
+.env.*
+!.env.example
+
+# Private database backup artifacts
+website/backups/
+backups/
+*.sha256
+
+.vercel

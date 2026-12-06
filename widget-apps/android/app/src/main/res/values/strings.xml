@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Depo Kereta Widget</string>
+    <string name="app_name">Depo Kereta</string>
     <string name="widget_description">Jadwal kereta, countdown, pilihan tema, dan akses offline multi-stasiun.</string>
 </resources>
