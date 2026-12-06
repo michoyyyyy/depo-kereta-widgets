@@ -1,6 +1,6 @@
-# Depo Kereta One App — Native Standalone · v0.5.4
+# Depo Kereta One App — Native Standalone · v0.5.5
 
-**v0.5.4 melengkapi ruang kerja native Admin/Direktur dan menyamakan gaya Liquid Glass monokrom dengan referensi video.** Android memakai UI native Java dan iOS memakai SwiftUI; aplikasi tidak membuka website melalui WebView/WKWebView. Widget Android dan WidgetKit disertakan dalam paket aplikasi masing-masing.
+**v0.5.5 melengkapi ruang kerja native Admin/Direktur dan menyamakan gaya Liquid Glass monokrom dengan referensi video.** Android memakai UI native Java dan iOS memakai SwiftUI; aplikasi tidak membuka website melalui WebView/WKWebView. Widget Android dan WidgetKit disertakan dalam paket aplikasi masing-masing.
 
 ## Isi paket
 
@@ -72,7 +72,7 @@ API Production harus dapat diakses oleh aplikasi tanpa prompt autentikasi Vercel
 
 ## Pembaruan repository
 
-1. Ekstrak ZIP v0.5.4 di folder terpisah.
+1. Ekstrak ZIP v0.5.5 di folder terpisah.
 2. Jalankan `powershell -ExecutionPolicy Bypass -File .\APPLY-TO-GITHUB.ps1`.
 3. Periksa SOURCE dan REPO. Skrip melakukan mirror source; data lokal sensitif `.env`, `.vercel`, `node_modules`, dan `.git` dikecualikan. Cadangkan modifikasi lokal sebelum mengetik `GANTI`.
 4. Pastikan GitHub Variable `DEPO_WIDGET_API_BASE` sudah diatur.

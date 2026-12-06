@@ -1050,24 +1050,42 @@ struct NativeManagementConsoleView: View {
         if canManageSystem { await loadSystemData() }
     }
 
+    private func makeScheduleDraft(from row: [String: Any]) -> NativeScheduleDraft? {
+        guard let raw = row["schedule_data"] as? [String: Any] else { return nil }
+
+        var draft = NativeScheduleDraft()
+        let number = raw["no"] as? String
+        let relation = raw["relasi"] as? String
+        let name = raw["nama"] as? String
+        let arrival = raw["datang"] as? String
+        let departure = raw["berangkat"] as? String
+        let status = raw["status"] as? String
+        let scheduleActive = raw["active"] as? Bool
+        let rowActive = row["is_active"] as? Bool
+
+        draft.number = number ?? ""
+        draft.relation = relation ?? ""
+        draft.name = name ?? ""
+        draft.arrival = arrival ?? "Ls"
+        draft.departure = departure ?? ""
+        draft.status = status ?? "REGULER"
+        draft.active = scheduleActive ?? rowActive ?? true
+        return draft
+    }
+
     private func loadStationData() async {
         guard !token.isEmpty else { return }
         busy = true; defer { busy = false }
         do {
             let data = try await NativeManagementAPI.run(action: "getStationAdminData", payload: ["stationId": stationID], token: token)
             let rows = data["schedules"] as? [[String: Any]] ?? []
-            scheduleRows = rows.compactMap { item in
-                guard let raw = item["schedule_data"] as? [String: Any] else { return nil }
-                return NativeScheduleDraft(
-                    number: raw["no"] as? String ?? "",
-                    relation: raw["relasi"] as? String ?? "",
-                    name: raw["nama"] as? String ?? "",
-                    arrival: raw["datang"] as? String ?? "Ls",
-                    departure: raw["berangkat"] as? String ?? "",
-                    status: raw["status"] as? String ?? "REGULER",
-                    active: raw["active"] as? Bool ?? (item["is_active"] as? Bool ?? true)
-                )
+            var parsedSchedules: [NativeScheduleDraft] = []
+            parsedSchedules.reserveCapacity(rows.count)
+            for row in rows {
+                guard let draft = makeScheduleDraft(from: row) else { continue }
+                parsedSchedules.append(draft)
             }
+            scheduleRows = parsedSchedules
             let banner = data["banner"] as? [String: Any] ?? [:]
             bannerActive = banner["active"] as? Bool ?? false
             bannerTitle = banner["title"] as? String ?? ""

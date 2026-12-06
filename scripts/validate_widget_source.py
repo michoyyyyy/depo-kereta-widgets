@@ -107,8 +107,13 @@ require("setupWith(appBlurTarget" in main_java and "setBlurRadius" in main_java 
         "Android Liquid Glass navigation blur is not wired to live content")
 require("com.github.Dimezis:BlurView:version-3.2.0" in android_gradle and "https://jitpack.io" in android_settings,
         "Android BlurView dependency/repository is missing")
-require("0.5.4" in android_gradle,
-        "Android app version should be bumped for the native glass update")
+require("0.5.5" in android_gradle,
+        "Android app version should be bumped for the native glass compile-fix release")
+management_screen_java = (java_root / "NativeManagementScreen.java").read_text(encoding="utf-8")
+require("String supabaseMetricsText" in management_screen_java and "JSONObject analyticsMetrics" in management_screen_java,
+        "Android System Center must use distinct analytics and Supabase metrics variable names")
+require("String metrics = \"Latency \"" not in management_screen_java,
+        "Android System Center still contains the duplicate metrics local declaration")
 android_root_gradle = (ROOT / "widget-apps/android/build.gradle.kts").read_text(encoding="utf-8")
 workflow_text = (ROOT / ".github/workflows/build-one-app.yml").read_text(encoding="utf-8")
 require("version \"8.9.1\"" in android_root_gradle and "compileSdk = 36" in android_gradle,
@@ -153,6 +158,10 @@ swift_app = (ios / "App/DepoKeretaWidgetApp.swift").read_text(encoding="utf-8")
 swift_native = (ios / "App/NativeAppViews.swift").read_text(encoding="utf-8")
 swift_management = (ios / "App/NativeManagementAPI.swift").read_text(encoding="utf-8")
 swift_management_views = (ios / "App/NativeManagementViews.swift").read_text(encoding="utf-8")
+require("private func makeScheduleDraft(from row: [String: Any]) -> NativeScheduleDraft?" in swift_management_views,
+        "iOS schedule parsing should use a typed helper to avoid Swift expression type-check timeout")
+require("var parsedSchedules: [NativeScheduleDraft] = []" in swift_management_views,
+        "iOS schedule parsing should build a typed result array before assigning scheduleRows")
 require(all(x in swift_widget for x in (".accessoryRectangular", ".accessoryCircular", ".accessoryInline")),
         "iOS Lock Screen accessory families are incomplete")
 require("withFractionalSeconds" in swift_shared and "parseDate" in swift_shared,

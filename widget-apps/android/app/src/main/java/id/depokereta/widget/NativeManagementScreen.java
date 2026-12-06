@@ -690,10 +690,10 @@ public final class NativeManagementScreen extends LinearLayout {
         content.addView(refresh, top(10));
         LinearLayout analyticsCard = panel();
         analyticsCard.addView(label("ANALITIK PENGUNJUNG WEBSITE", 10, WHITE, true));
-        JSONObject metrics = analyticsPayload.optJSONObject("data");
-        JSONObject last24 = metrics == null ? null : metrics.optJSONObject("last24Hours");
-        JSONObject last7 = metrics == null ? null : metrics.optJSONObject("last7Days");
-        JSONObject allTime = metrics == null ? null : metrics.optJSONObject("allTime");
+        JSONObject analyticsMetrics = analyticsPayload.optJSONObject("data");
+        JSONObject last24 = analyticsMetrics == null ? null : analyticsMetrics.optJSONObject("last24Hours");
+        JSONObject last7 = analyticsMetrics == null ? null : analyticsMetrics.optJSONObject("last7Days");
+        JSONObject allTime = analyticsMetrics == null ? null : analyticsMetrics.optJSONObject("allTime");
         analyticsCard.addView(label("24 jam · " + (last24 == null ? "—" : last24.optInt("visitors") + " pengunjung / " + last24.optInt("pageviews") + " halaman"), 10, MUTED, false), top(6));
         analyticsCard.addView(label("7 hari · " + (last7 == null ? "—" : last7.optInt("visitors") + " pengunjung / " + last7.optInt("pageviews") + " halaman"), 10, MUTED, false), top(4));
         analyticsCard.addView(label("Total · " + (allTime == null ? "—" : allTime.optInt("pageviews") + " pageviews"), 10, MUTED, false), top(4));
@@ -720,10 +720,10 @@ public final class NativeManagementScreen extends LinearLayout {
             addStatusRow(grid, "Discord webhook", discord == null ? "unknown" : discord.optString("status", "unknown"));
             addStatusRow(grid, "Locotrack logger", loco == null ? "unknown" : loco.optString("status", "unknown"));
             if (supabase != null) {
-                String metrics = "Latency " + supabase.optInt("latency_ms", -1) + " ms · "
+                String supabaseMetricsText = "Latency " + supabase.optInt("latency_ms", -1) + " ms · "
                     + "Stasiun " + (supabase.isNull("station_count") ? "—" : supabase.optString("station_count")) + " · "
                     + "Jadwal " + (supabase.isNull("schedule_count") ? "—" : supabase.optString("schedule_count"));
-                grid.addView(label(metrics, 9, MUTED, false), top(7));
+                grid.addView(label(supabaseMetricsText, 9, MUTED, false), top(7));
             }
             JSONObject queue = supabase == null ? null : supabase.optJSONObject("push_queue");
             if (queue != null) grid.addView(label("Antrean Push: " + queue.optString("status", "unknown") + " · terbuka " + (queue.isNull("open_count") ? "—" : queue.optString("open_count")), 9, MUTED, false), top(5));
