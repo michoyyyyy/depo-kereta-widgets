@@ -12,6 +12,29 @@ final class NativeAppModel: ObservableObject {
     @Published var isLoading = false
     @Published var lastError: String?
     @Published var theme: WidgetTheme = WidgetSharedStore.defaultTheme()
+    @Published var backgroundStartHex: String = WidgetSharedStore.defaults?.string(forKey: "depo.native.background.start") ?? "#080808"
+    @Published var backgroundEndHex: String = WidgetSharedStore.defaults?.string(forKey: "depo.native.background.end") ?? "#202020"
+
+    var backgroundColors: [Color] {
+        [Color(hexString: backgroundStartHex), Color(hexString: backgroundEndHex)]
+    }
+
+    func applyBackground(startHex: String, endHex: String) {
+        let start = Self.normalizedHex(startHex) ?? "#080808"
+        let end = Self.normalizedHex(endHex) ?? "#202020"
+        backgroundStartHex = start
+        backgroundEndHex = end
+        WidgetSharedStore.defaults?.set(start, forKey: "depo.native.background.start")
+        WidgetSharedStore.defaults?.set(end, forKey: "depo.native.background.end")
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private static func normalizedHex(_ raw: String) -> String? {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !value.hasPrefix("#") { value = "#" + value }
+        guard value.count == 7, UInt32(value.dropFirst(), radix: 16) != nil else { return nil }
+        return value.uppercased()
+    }
 
     func bootstrap() async {
         await refreshStations()
@@ -112,12 +135,13 @@ struct NativeRootView: View {
     @EnvironmentObject private var model: NativeAppModel
     @State private var selectedTab: NativeTab = .dashboard
     @State private var showRecruitment = false
+    @State private var showAppearance = false
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(white: 0.012), Color(white: 0.065), Color(white: 0.018)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        ZStack(alignment: .bottom) {
+            LinearGradient(colors: model.backgroundColors, startPoint: .topLeading, endPoint: .bottomTrailing)
                 .overlay(alignment: .topTrailing) {
-                    Circle().fill(Color.white.opacity(0.028)).frame(width: 250, height: 250).blur(radius: 75).offset(x: 90, y: -110)
+                    Circle().fill(Color.white.opacity(0.025)).frame(width: 250, height: 250).blur(radius: 78).offset(x: 90, y: -110)
                 }
                 .ignoresSafeArea()
 
@@ -132,15 +156,21 @@ struct NativeRootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaPadding(.bottom, 84)
                 .transition(.opacity)
-
-                NativeLiquidTabBar(selection: $selectedTab)
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .padding(.bottom, 3)
             }
+
+            // Float above the live screen content so the system glass can refract and blur it.
+            NativeLiquidTabBar(selection: $selectedTab)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 5)
         }
         .sheet(isPresented: $showRecruitment) { NativeRecruitmentApplicantView() }
+        .sheet(isPresented: $showAppearance) {
+            NativeAppearancePickerView().environmentObject(model)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .animation(.spring(response: 0.38, dampingFraction: 0.86), value: selectedTab)
         .preferredColorScheme(.dark)
     }
@@ -155,13 +185,24 @@ struct NativeRootView: View {
                 Text("ONE APP · NATIVE EXPERIENCE").font(.system(size: 8, weight: .bold, design: .monospaced)).tracking(1.1).foregroundStyle(.white.opacity(0.62))
             }
             Spacer()
+            Button { showAppearance = true } label: {
+                Image(systemName: "paintpalette")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 40)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.24), lineWidth: 0.9))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Pilih background aplikasi")
+
             Button { Task { await model.refreshSchedule() } } label: {
                 Image(systemName: model.isLoading ? "arrow.2.circlepath" : "arrow.clockwise")
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background(.black.opacity(0.16), in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.20), lineWidth: 1))
+                    .frame(width: 40, height: 40)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(.white.opacity(0.24), lineWidth: 0.9))
             }
             .buttonStyle(.plain)
             .disabled(model.isLoading)
@@ -221,7 +262,7 @@ private struct NativeLiquidTabBar: View {
             .padding(6)
             .glassEffect(.regular.interactive(), in: Capsule())
             .overlay(Capsule().stroke(.white.opacity(0.26), lineWidth: 0.8))
-            .gesture(DragGesture(minimumDistance: 8)
+            .simultaneousGesture(DragGesture(minimumDistance: 5, coordinateSpace: .local)
                 .onChanged { value in
                     let itemWidth = width / CGFloat(NativeTab.allCases.count)
                     let index = min(max(Int(value.location.x / max(itemWidth, 1)), 0), NativeTab.allCases.count - 1)
@@ -268,7 +309,7 @@ private struct NativeLiquidTabBar: View {
         .background(.black.opacity(0.10), in: Capsule())
         .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 0.9))
         .shadow(color: .black.opacity(0.18), radius: 18, y: 7)
-        .gesture(DragGesture(minimumDistance: 8)
+        .simultaneousGesture(DragGesture(minimumDistance: 5, coordinateSpace: .local)
             .onChanged { value in
                 let itemWidth = width / CGFloat(NativeTab.allCases.count)
                 let index = min(max(Int(value.location.x / max(itemWidth, 1)), 0), NativeTab.allCases.count - 1)

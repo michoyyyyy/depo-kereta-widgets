@@ -1,3 +1,3 @@
-# Depo Kereta One App — Native Standalone v0.5.5
+# Depo Kereta One App — Native Standalone v0.5.9
 
-This release expands the native Android/iOS Admin and Director workspaces, adds native Locotrack tools and Vercel analytics, and keeps the monochrome Liquid Glass navigation. The app does not render the website through WebView/WKWebView. See `README-ID.md` for Indonesian setup, feature coverage, platform limits, build steps, and signing notes.
+Native Android/iOS app with a content-blurring monochrome Liquid Glass navigation bar and restored native application-background presets/custom gradients. Read `README-ID.md` for complete Indonesian deployment, appearance, and installation instructions.

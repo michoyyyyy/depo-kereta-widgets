@@ -57,6 +57,9 @@ test("Android APK is a native-first app with four tabs and a bundled widget", ()
   assert.match(main, /eightbitlab\.com\.blurview\.BlurView/);
   assert.match(main, /setupWith\(appBlurTarget/);
   assert.match(main, /setBlurRadius\(26f\)/);
+  assert.match(main, /setBlurRadius\(34f\)/);
+  assert.match(main, /navLens = new BlurView\(this\)/);
+  assert.match(main, /showBackgroundSettings\(\)/);
   for (const action of ["getStationAdminData", "saveSchedules", "saveBanner", "setStationPassword", "getRecruitmentAdminData", "saveRecruitmentSettings", "updateRecruitmentApplicationStatus", "createStation", "saveStation", "deleteStation", "last_updated_map"]) assert.match(management, new RegExp(action));
   for (const action of ["getRecruitmentPublicState", "submitRecruitmentApplication", "getRecruitmentApplicationStatus"]) assert.match(recruitment, new RegExp(action));
   assert.match(recruitment, /recruitmentOpen = enabled && open/);
@@ -166,4 +169,36 @@ test("native schedule backup and restore use structured file pickers and safe va
   assert.match(ios, /fileImporter/);
   assert.match(ios, /allowsMultipleSelection: false/);
   assert.match(ios, /raw\.count <= 10000/);
+});
+
+
+test("native Liquid Glass overlays live content and native background picker is restored", () => {
+  const android = read("widget-apps/android/app/src/main/java/id/depokereta/widget/MainActivity.java");
+  const androidIcon = read("widget-apps/android/app/src/main/res/drawable/ic_nav_appearance.xml");
+  const ios = read("widget-apps/ios/App/NativeAppViews.swift");
+  const appearance = read("widget-apps/ios/App/NativeAppearancePickerView.swift");
+  const gradle = read("widget-apps/android/app/build.gradle.kts");
+  const project = read("widget-apps/ios/project.yml");
+  assert.match(android, /private BlurView navLens/);
+  assert.match(android, /navLens\.setupWith\(appBlurTarget/);
+  assert.match(android, /setBlurRadius\(34f\)/);
+  assert.match(android, /setOverlayColor\(0x54101010\)/);
+  assert.match(android, /new int\[\]\{0x6A3A3A3A, 0x58303030, 0x6A242424\}/);
+  assert.match(android, /new int\[\]\{0x70202020, 0x64171717, 0x76202020\}/);
+  assert.match(android, /new FrameLayout\.LayoutParams\(-1, dp\(88\), Gravity\.BOTTOM\)/);
+  assert.match(android, /appearanceButton\.setOnClickListener\(v -> showBackgroundSettings\(\)\)/);
+  assert.match(android, /app_background_start/);
+  assert.match(android, /BACKGROUND_PRESETS/);
+  assert.match(androidIcon, /pathData/);
+  assert.match(ios, /NativeAppearancePickerView/);
+  assert.match(ios, /paintpalette/);
+  assert.match(ios, /ZStack\(alignment: \.bottom\)/);
+  assert.match(ios, /NativeLiquidTabBar\(selection: \$selectedTab\)/);
+  assert.match(ios, /\.simultaneousGesture\(DragGesture/);
+  assert.match(ios, /model\.backgroundColors/);
+  assert.match(appearance, /ColorPicker\("Warna awal"/);
+  assert.match(appearance, /ColorPicker\("Warna akhir"/);
+  assert.match(appearance, /NativeBackgroundPreset\.all/);
+  assert.match(gradle, /versionName = "0\.5\.9"/);
+  assert.match(project, /MARKETING_VERSION: "0\.5\.9"/);
 });

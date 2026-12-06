@@ -103,12 +103,24 @@ android_gradle = (ROOT / "widget-apps/android/app/build.gradle.kts").read_text(e
 android_settings = (ROOT / "widget-apps/android/settings.gradle.kts").read_text(encoding="utf-8")
 require("eightbitlab.com.blurview.BlurView" in main_java and "eightbitlab.com.blurview.BlurTarget" in main_java,
         "Android native navigation must use a real blur view/target, not only a translucent solid fill")
-require("setupWith(appBlurTarget" in main_java and "setBlurRadius" in main_java and "setOverlayColor(0x22101010)" in main_java,
-        "Android Liquid Glass navigation blur is not wired to live content")
+require(main_java.count("setupWith(appBlurTarget") >= 3 and "setBlurRadius(26f)" in main_java and "setBlurRadius(34f)" in main_java and "setOverlayColor(0x54101010)" in main_java,
+        "Android active navigation lens must blur live content independently from the outer glass bar")
+require("showBackgroundSettings()" in main_java and "BACKGROUND_PRESETS" in main_java and "app_background_start" in main_java,
+        "Android native background picker/presets/custom HEX controls are missing")
+require("private BlurView navLens" in main_java and "navLens = new BlurView(this)" in main_java,
+        "Android selected navigation lens must blur the live screen rather than use a solid tab fill")
+require("new int[]{0x6A3A3A3A, 0x58303030, 0x6A242424}" in main_java and "new int[]{0x70202020, 0x64171717, 0x76202020}" in main_java,
+        "Android bottom navigation must use a neutral smoky glass shell and a darker selected capsule like the supplied reference")
+require("new FrameLayout.LayoutParams(-1, dp(88), Gravity.BOTTOM)" in main_java and "setBlurRadius(26f)" in main_java,
+        "Android reference-style pill must be taller and blur live content beneath the bar")
 require("com.github.Dimezis:BlurView:version-3.2.0" in android_gradle and "https://jitpack.io" in android_settings,
         "Android BlurView dependency/repository is missing")
-require("0.5.5" in android_gradle,
-        "Android app version should be bumped for the native glass compile-fix release")
+require('versionName = "0.5.9"' in android_gradle and 'versionCode = 21' in android_gradle,
+        "Android app version must match the native Liquid Glass background-picker release")
+require("NativeManagementScreen.this.stationId = NativeManagementScreen.this.stationIds[position];" in management_java,
+        "Android station picker must update the enclosing screen field, not capture the constructor parameter")
+require(re.search(r"(?<!\.)\bstationId\s*=\s*NativeManagementScreen\.this\.stationIds\[position\]", management_java) is None,
+        "Android station picker still assigns to a captured constructor parameter")
 management_screen_java = (java_root / "NativeManagementScreen.java").read_text(encoding="utf-8")
 require("String supabaseMetricsText" in management_screen_java and "JSONObject analyticsMetrics" in management_screen_java,
         "Android System Center must use distinct analytics and Supabase metrics variable names")
@@ -192,6 +204,20 @@ require("Payload JSON" not in swift_management_views and "TextEditor(text: $payl
         "iOS management UI must not expose a generic raw JSON action console")
 require("GlassEffectContainer" in swift_native and ".glassEffect(" in swift_native and "#available(iOS 26.0, *)" in swift_native,
         "iOS 26 native navbar must use the real SwiftUI Liquid Glass API with availability gating")
+require(".simultaneousGesture(DragGesture" in swift_native and ".safeAreaPadding(.bottom, 84)" in swift_native,
+        "iOS glass navbar must support finger-driven drag and overlay moving content behind the glass")
+require("NativeAppearancePickerView" in swift_native and "paintpalette" in swift_native,
+        "iOS native background picker entry point is missing")
+require((ios / "App/NativeAppearancePickerView.swift").exists(),
+        "iOS native background picker and custom gradient color controls are missing")
+if (ios / "App/NativeAppearancePickerView.swift").exists():
+    appearance = (ios / "App/NativeAppearancePickerView.swift").read_text(encoding="utf-8")
+    require("ColorPicker(\"Warna awal\"" in appearance and "ColorPicker(\"Warna akhir\"" in appearance,
+            "iOS native background picker must include both custom gradient color controls")
+    require("NativeBackgroundPreset.all" in appearance and "#080808" in appearance,
+            "iOS native background picker must include the neutral default and preset gradients")
+require('MARKETING_VERSION: "0.5.9"' in (ios / "project.yml").read_text(encoding="utf-8"),
+        "iOS marketing version must match v0.5.9")
 require(".ultraThinMaterial" in swift_native,
         "iOS versions before iOS 26 must have a native material fallback for the glass navbar")
 require("TimelineView(.periodic(from: .now, by: 1))" in swift_native and "scheduleCard(at: clock.date)" in swift_native,

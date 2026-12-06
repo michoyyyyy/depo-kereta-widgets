@@ -116,7 +116,7 @@ public final class NativeManagementScreen extends LinearLayout {
                 boolean initial = true;
                 @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
                     if (!initial && position < NativeManagementScreen.this.stationIds.length) {
-                        stationId = NativeManagementScreen.this.stationIds[position];
+                        NativeManagementScreen.this.stationId = NativeManagementScreen.this.stationIds[position];
                         loadStationData();
                     }
                     initial = false;

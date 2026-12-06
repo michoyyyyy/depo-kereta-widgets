@@ -1,6 +1,6 @@
-# Depo Kereta One App — Native Standalone · v0.5.5
+# Depo Kereta One App — Native Standalone · v0.5.9
 
-**v0.5.5 melengkapi ruang kerja native Admin/Direktur dan menyamakan gaya Liquid Glass monokrom dengan referensi video.** Android memakai UI native Java dan iOS memakai SwiftUI; aplikasi tidak membuka website melalui WebView/WKWebView. Widget Android dan WidgetKit disertakan dalam paket aplikasi masing-masing.
+**v0.5.9 menyesuaikan navbar Android dengan referensi kapsul smoky-glass: latar layar di belakang benar-benar diburamkan, tab aktif lebih gelap, dan lensa mengikuti geseran jari dengan peregangan elastis. iOS tetap memakai Liquid Glass native Apple.** Android memakai UI native Java dan iOS memakai SwiftUI; aplikasi tidak membuka website melalui WebView/WKWebView. Widget Android dan WidgetKit disertakan dalam paket aplikasi masing-masing.
 
 ## Isi paket
 
@@ -17,7 +17,8 @@
 - Pencarian/pemilihan stasiun dan status data.
 - Navigasi empat tab: Dashboard, Stasiun, Admin, Direktur.
 - UI utama tidak memakai WebView, tab Pusat, atau Widget & Offline Center.
-- Pengaturan tema dan widget tetap tersimpan lokal; konfigurasi bersama diambil dari API yang sudah tersedia.
+- Tombol palet di header membuka Pengaturan Tampilan native; pilihan preset dan warna custom mengubah background aplikasi tanpa memberi tint warna pada material Liquid Glass.
+- Pengaturan background aplikasi disimpan lokal di perangkat. Pengaturan tema widget tetap terpisah pada konfigurasi widget.
 
 ### Admin
 - Login native untuk Admin Stasiun dan Admin Master.
@@ -42,8 +43,16 @@
 ### Widget dan jadwal otomatis
 - Android AppWidget tersedia dari galeri widget sistem; alarm batas jadwal memakai AlarmManager dan cache lokal.
 - iOS WidgetKit tersedia dari galeri widget sistem; timeline disiapkan sebelumnya, tetapi waktu refresh tetap mengikuti kebijakan WidgetKit.
-- iOS 26+: navbar dan tab admin memakai Liquid Glass native SwiftUI (`GlassEffectContainer`, `.glassEffect`, `glassEffectID`). iOS 17–25 memakai `.ultraThinMaterial`.
-- Android memakai BlurView/BlurTarget dengan blur konten native, kapsul netral hitam transparan, rim putih, lensa bergerak mengikuti sentuhan, elastic stretch, dan spring settle. Hasil blur dapat berbeda antar versi Android/GPU.
+- iOS 26+: navbar memakai Liquid Glass native SwiftUI (`GlassEffectContainer`, `.glassEffect`, `glassEffectID`) dan diletakkan sebagai overlay di atas area konten yang bergerak sehingga sistem dapat membiaskan/memburamkan tampilan di belakangnya. Gesture drag memakai simultaneous gesture agar tab tetap dapat disentuh dan diseret. iOS 17–25 memakai `.ultraThinMaterial` sebagai fallback native.
+- Android memakai BlurView/BlurTarget dengan kapsul luar smoky charcoal, blur konten native di belakang, rim putih tipis, dan kapsul aktif lebih gelap seperti referensi yang kamu kirim. Lensa mengikuti sentuhan, meregang saat digeser, lalu mengendap dengan spring. Hasil blur dapat berbeda antar versi Android/GPU.
+- Material kaca navbar tetap monokrom/transparan (hitam/arang dan highlight putih); warna preset hanya mengubah background aplikasi, bukan memberi tint pada kaca.
+
+## Pengaturan background aplikasi
+
+- Android: tekan ikon palet di header, pilih salah satu dari 23 preset atau masukkan dua warna HEX untuk gradient custom. Tekan Terapkan warna custom untuk menyimpan.
+- iOS: tekan ikon palet di header, pilih preset atau buka Warna custom untuk memakai dua ColorPicker native.
+- Background aplikasi disimpan di preferensi lokal perangkat. Tema widget masih memiliki pengaturan tersendiri; pilihan background aplikasi ini tidak mengubah tema widget.
+- Pilihan background website lama tersimpan pada localStorage browser dan tidak otomatis disinkronkan ke aplikasi native. Sinkronisasi lintas perangkat memerlukan konfigurasi background bersama di backend.
 
 ## Gaya visual
 
@@ -72,7 +81,7 @@ API Production harus dapat diakses oleh aplikasi tanpa prompt autentikasi Vercel
 
 ## Pembaruan repository
 
-1. Ekstrak ZIP v0.5.5 di folder terpisah.
+1. Ekstrak ZIP v0.5.9 di folder terpisah.
 2. Jalankan `powershell -ExecutionPolicy Bypass -File .\APPLY-TO-GITHUB.ps1`.
 3. Periksa SOURCE dan REPO. Skrip melakukan mirror source; data lokal sensitif `.env`, `.vercel`, `node_modules`, dan `.git` dikecualikan. Cadangkan modifikasi lokal sebelum mengetik `GANTI`.
 4. Pastikan GitHub Variable `DEPO_WIDGET_API_BASE` sudah diatur.
