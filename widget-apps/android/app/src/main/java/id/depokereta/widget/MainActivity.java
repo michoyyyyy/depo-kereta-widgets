@@ -24,6 +24,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -69,6 +70,7 @@ public class MainActivity extends Activity {
     private float lastNavTouchX = 0f;
     private NativeManagementScreen activeManagementScreen;
     private static final int REQUEST_RESTORE_SCHEDULE_BACKUP = 9462;
+    private static final int REQUEST_IMPORT_SCHEDULE_CSV = 9463;
 
     private static final class StationItem {
         final String id, name, code;
@@ -86,6 +88,7 @@ public class MainActivity extends Activity {
         buildShell();
         renderCurrentTab();
         loadInitialData();
+        loadGlobalAppTheme();
         handler.post(tick);
     }
 
@@ -107,7 +110,7 @@ public class MainActivity extends Activity {
         TextView brand = text("DEPO KERETA", 17, TEXT, true);
         brand.setLetterSpacing(.09f);
         top.addView(brand, new LinearLayout.LayoutParams(0, dp(42), 1f));
-        TextView version = text("ONE APP · NATIVE 0.5.9", 9, 0xCCFFFFFF, true);
+        TextView version = text("ONE APP · NATIVE 0.6.0", 9, 0xCCFFFFFF, true);
         version.setPadding(dp(10), 0, dp(10), 0);
         top.addView(version);
         ImageView appearanceButton = new ImageView(this);
@@ -311,6 +314,12 @@ public class MainActivity extends Activity {
             content.addView(new NativeRecruitmentScreen(this, () -> { subPage = ""; renderCurrentTab(); }));
             return;
         }
+        if ("support".equals(subPage)) {
+            String[] ids = new String[stations.size()]; String[] labels = new String[stations.size()];
+            for (int i=0;i<stations.size();i++) { ids[i]=stations.get(i).id; labels[i]=stations.get(i).name + " · " + stations.get(i).code; }
+            content.addView(new NativeSupportReportScreen(this, ids, labels, () -> { subPage = ""; renderCurrentTab(); }));
+            return;
+        }
         if (activeTab == 0) renderDashboard();
         else if (activeTab == 1) renderStations();
         else if (activeTab == 2) renderAdminConsole(false);
@@ -353,6 +362,7 @@ public class MainActivity extends Activity {
         });
         page.addView(sectionLabel("STASIUN YANG DIPANTAU"));
         page.addView(stationPicker, new LinearLayout.LayoutParams(-1, dp(48)));
+        addFavoriteStations(page);
 
         LinearLayout schedule = glassCard();
         schedule.setPadding(dp(18), dp(18), dp(18), dp(18));
@@ -413,10 +423,50 @@ public class MainActivity extends Activity {
         Button recruitment = primaryButton("Recruitment Admin · Pendaftaran");
         recruitment.setOnClickListener(v -> { subPage = "recruitment"; renderCurrentTab(); });
         page.addView(recruitment, marginTop(12));
+        Button support = ghostButton("Pusat Bantuan · Laporan Insiden & Saran");
+        support.setOnClickListener(v -> { subPage = "support"; renderCurrentTab(); });
+        page.addView(support, marginTop(8));
 
         scroll.addView(page);
         content.addView(scroll);
         updateDashboardValues();
+    }
+
+    private java.util.LinkedHashSet<String> favoriteStationIds() {
+        java.util.LinkedHashSet<String> result = new java.util.LinkedHashSet<>();
+        String raw = WidgetDataStore.prefs(this).getString("app_favorite_stations", "[]");
+        try { JSONArray values = new JSONArray(raw); for (int i=0;i<values.length();i++) { String id=values.optString(i, ""); if (!id.isEmpty()) result.add(id); } }
+        catch (Exception ignored) { }
+        return result;
+    }
+
+    private boolean isFavoriteStation(String id) { return favoriteStationIds().contains(id); }
+
+    private void toggleFavoriteStation(String id) {
+        java.util.LinkedHashSet<String> values = favoriteStationIds();
+        if (values.contains(id)) values.remove(id); else { if (values.size() >= 6) { new AlertDialog.Builder(this).setMessage("Maksimal 6 stasiun favorit agar dashboard tetap ringan.").setPositiveButton("OK", null).show(); return; } values.add(id); }
+        JSONArray json = new JSONArray(); for (String value : values) json.put(value);
+        WidgetDataStore.prefs(this).edit().putString("app_favorite_stations", json.toString()).apply();
+        if (activeTab == 0) addFavoriteStationsToDashboardIfVisible();
+    }
+
+    private void addFavoriteStations(LinearLayout page) {
+        page.addView(sectionLabel("STASIUN FAVORIT · PANTAU CEPAT"), marginTop(14));
+        LinearLayout favorites = new LinearLayout(this); favorites.setOrientation(LinearLayout.HORIZONTAL);
+        HorizontalScrollView horizontal = new HorizontalScrollView(this); horizontal.setHorizontalScrollBarEnabled(false); horizontal.setFillViewport(false);
+        for (StationItem station : stations) {
+            if (!isFavoriteStation(station.id)) continue;
+            Button chip = ghostButton(station.code + "  ·  " + station.name);
+            chip.setSingleLine(true); chip.setOnClickListener(v -> { selectedStation=station.id; WidgetDataStore.prefs(this).edit().putString("app_selected_station",selectedStation).apply(); renderCurrentTab(); refreshSelectedStation(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(42)); lp.rightMargin=dp(7); favorites.addView(chip,lp);
+        }
+        if (favorites.getChildCount()==0) favorites.addView(text("Belum ada favorit. Buka tab Stasiun lalu tekan ☆ untuk menyimpan hingga 6 stasiun.",10,MUTED,false));
+        horizontal.addView(favorites); page.addView(horizontal, marginTop(6));
+    }
+
+    private void addFavoriteStationsToDashboardIfVisible() {
+        // Re-rendering is deferred to the next ordinary tab update to avoid tearing a live form.
+        if (activeTab == 0 && "".equals(subPage)) renderCurrentTab();
     }
 
     private void renderStations() {
@@ -444,6 +494,11 @@ public class MainActivity extends Activity {
                 LinearLayout copy = new LinearLayout(this); copy.setOrientation(LinearLayout.VERTICAL); copy.setPadding(dp(12),0,0,0);
                 copy.addView(text(station.name, 15, TEXT, true)); copy.addView(text(station.id.equals(selectedStation) ? "Sedang dipantau" : "Ketuk untuk melihat jadwal", 10, MUTED, false));
                 row.addView(code); row.addView(copy, new LinearLayout.LayoutParams(0,-2,1f));
+                TextView favorite = text(isFavoriteStation(station.id) ? "★" : "☆", 23, 0xFFF7F7F7, true);
+                favorite.setGravity(Gravity.CENTER); favorite.setContentDescription(isFavoriteStation(station.id) ? "Hapus dari favorit" : "Tambahkan ke favorit");
+                favorite.setPadding(dp(8), dp(4), dp(8), dp(4));
+                favorite.setOnClickListener(v -> { toggleFavoriteStation(station.id); favorite.setText(isFavoriteStation(station.id) ? "★" : "☆"); favorite.setContentDescription(isFavoriteStation(station.id) ? "Hapus dari favorit" : "Tambahkan ke favorit"); });
+                row.addView(favorite, new LinearLayout.LayoutParams(dp(42), dp(48)));
                 if (station.id.equals(selectedStation)) row.addView(text("✓",18,0xFFFFFFFF,true));
                 row.setOnClickListener(v -> { selectedStation=station.id; WidgetDataStore.prefs(this).edit().putString("app_selected_station",selectedStation).apply(); activeTab=0; renderCurrentTab(); refreshSelectedStation(); });
                 list.addView(row, marginTop(8));
@@ -484,9 +539,18 @@ public class MainActivity extends Activity {
         catch (Exception error) { if (activeManagementScreen != null) activeManagementScreen.importSchedulesJson(""); }
     }
 
+    public void pickScheduleCsvFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(intent, REQUEST_IMPORT_SCHEDULE_CSV); }
+        catch (Exception error) { if (activeManagementScreen != null) activeManagementScreen.importSchedulesCsv(""); }
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != REQUEST_RESTORE_SCHEDULE_BACKUP || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if ((requestCode != REQUEST_RESTORE_SCHEDULE_BACKUP && requestCode != REQUEST_IMPORT_SCHEDULE_CSV) || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         if (activeManagementScreen == null) return;
         try (InputStream input = getContentResolver().openInputStream(data.getData()); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             if (input == null) throw new IllegalStateException("File tidak dapat dibaca.");
@@ -495,9 +559,12 @@ public class MainActivity extends Activity {
                 if (output.size() + count > 5 * 1024 * 1024) throw new IllegalArgumentException("File backup melebihi 5 MB.");
                 output.write(buffer, 0, count);
             }
-            activeManagementScreen.importSchedulesJson(output.toString("UTF-8"));
+            String raw = output.toString("UTF-8");
+            if (requestCode == REQUEST_IMPORT_SCHEDULE_CSV) activeManagementScreen.importSchedulesCsv(raw);
+            else activeManagementScreen.importSchedulesJson(raw);
         } catch (Exception error) {
-            activeManagementScreen.importSchedulesJson("invalid");
+            if (requestCode == REQUEST_IMPORT_SCHEDULE_CSV) activeManagementScreen.importSchedulesCsv("invalid");
+            else activeManagementScreen.importSchedulesJson("invalid");
         }
     }
 
@@ -708,11 +775,20 @@ public class MainActivity extends Activity {
     };
 
     private void applyAppBackground(String startHex, String endHex) {
+        applyAppBackgroundInternal(startHex, endHex, true);
+    }
+
+    private void applyGlobalAppBackground(String startHex, String endHex) {
+        applyAppBackgroundInternal(startHex, endHex, false);
+    }
+
+    private void applyAppBackgroundInternal(String startHex, String endHex, boolean personalOverride) {
         int start = safeColor(startHex, 0xFF080808);
         int end = safeColor(endHex, 0xFF202020);
         android.content.SharedPreferences.Editor editor = WidgetDataStore.prefs(this).edit();
         editor.putString("app_background_start", String.format(Locale.US, "#%06X", start & 0xFFFFFF));
         editor.putString("app_background_end", String.format(Locale.US, "#%06X", end & 0xFFFFFF));
+        editor.putBoolean("app_background_custom", personalOverride);
         editor.apply();
         root.setBackground(neutralBackground());
         if (navGlassBar != null) {
@@ -724,6 +800,30 @@ public class MainActivity extends Activity {
                 .setFrameClearDrawable(root.getBackground()).setBlurRadius(34f).setOverlayColor(0x54101010);
         }
         if (navBar != null) navBar.invalidate();
+    }
+
+    private void loadGlobalAppTheme() {
+        android.content.SharedPreferences prefs = WidgetDataStore.prefs(this);
+        boolean hasOverrideFlag = prefs.contains("app_background_custom");
+        boolean hasLegacyPersonalTheme = prefs.contains("app_background_start") || prefs.contains("app_background_end");
+        if (!hasOverrideFlag && hasLegacyPersonalTheme) {
+            prefs.edit().putBoolean("app_background_custom", true).apply();
+        }
+        if (prefs.getBoolean("app_background_custom", false)) return;
+        executor.execute(() -> {
+            try {
+                JSONObject result = NativeAdminApi.runPublicAction("getNativeAppTheme", new JSONObject());
+                JSONObject theme = result.optJSONObject("theme");
+                if (theme == null) return;
+                String start = theme.optString("start", "#080808");
+                String end = theme.optString("end", "#202020");
+                runOnUiThread(() -> {
+                    if (!WidgetDataStore.prefs(this).getBoolean("app_background_custom", false)) applyGlobalAppBackground(start, end);
+                });
+            } catch (Exception ignored) {
+                // Keep the last cached appearance while offline or before the global theme is configured.
+            }
+        });
     }
 
     private void showBackgroundSettings() {
@@ -776,6 +876,9 @@ public class MainActivity extends Activity {
         all.addView(custom);
         all.addView(startInput, marginTop(4));
         all.addView(endInput, marginTop(8));
+        Button useGlobal = ghostButton("Gunakan tema global Direktur");
+        useGlobal.setOnClickListener(v -> { WidgetDataStore.prefs(this).edit().putBoolean("app_background_custom", false).apply(); loadGlobalAppTheme(); });
+        all.addView(useGlobal, marginTop(12));
         scroll.addView(all);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, dp(430)));
         AlertDialog dialog = new AlertDialog.Builder(this)

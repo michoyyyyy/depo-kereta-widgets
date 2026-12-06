@@ -63,6 +63,8 @@ struct NativeManagementConsoleView: View {
     @State private var globalBannerText = ""
     @State private var globalBannerTone = "neutral"
     @State private var globalBannerActive = true
+    @State private var globalThemeStart = "#080808"
+    @State private var globalThemeEnd = "#202020"
     @State private var locotrackAccess: [NativeLocotrackAccess] = []
     @State private var locotrackUserID = ""
     @State private var locotrackDisplayName = ""
@@ -85,6 +87,9 @@ struct NativeManagementConsoleView: View {
     @State private var pushBody = ""
     @State private var pushCategory = "announcements"
     @State private var pushURL = "/"
+    @State private var supportReports: [[String: Any]] = []
+    @State private var auditLogs: [[String: Any]] = []
+    @State private var supportFilter = "open"
 
     private var isDirector: Bool { mode == .director }
     private var canManageSystem: Bool { isDirector || role == "master" }
@@ -93,8 +98,8 @@ struct NativeManagementConsoleView: View {
         return role == "master" ? "Admin Master" : "Admin Stasiun · \(stationID)"
     }
     private var availableSections: [String] {
-        if isDirector { return ["Recruitment", "Stasiun", "Update", "Global", "Locotrack", "Sistem"] }
-        if role == "master" { return ["Jadwal", "Banner", "Password", "Sistem"] }
+        if isDirector { return ["Recruitment", "Stasiun", "Update", "Global", "Locotrack", "Laporan", "Audit", "Sistem"] }
+        if role == "master" { return ["Jadwal", "Banner", "Password", "Laporan", "Sistem"] }
         return ["Jadwal", "Banner", "Password"]
     }
 
@@ -132,18 +137,23 @@ struct NativeManagementConsoleView: View {
                 Task { await saveStation(stationID: station.id, code: code, name: name, shortName: shortName, elevation: elevation, daop: daop, corridor: corridor) }
             }
         }
-        .fileImporter(isPresented: $showScheduleImporter, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+        .fileImporter(isPresented: $showScheduleImporter, allowedContentTypes: [.json, .commaSeparatedText], allowsMultipleSelection: false) { result in
             do {
                 let urls = try result.get()
                 guard let url = urls.first else { return }
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
                 let data = try Data(contentsOf: url)
-                guard let raw = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], !raw.isEmpty, raw.count <= 10000 else {
-                    throw NativeManagementError.server("Backup harus berupa array jadwal berisi 1–10.000 perjalanan.")
+                if url.pathExtension.lowercased() == "csv" {
+                    scheduleRows = try parseScheduleCSV(data)
+                    notice = "CSV dibaca: \(scheduleRows.count) jadwal. Periksa data lalu tekan Simpan semua jadwal."
+                } else {
+                    guard let raw = try JSONSerialization.jsonObject(with: data) as? [[String: Any]], !raw.isEmpty, raw.count <= 10000 else {
+                        throw NativeManagementError.server("Backup harus berupa array jadwal berisi 1–10.000 perjalanan.")
+                    }
+                    scheduleRows = raw.map(NativeScheduleDraft.init(dictionary:))
+                    notice = "Backup dibaca: \(scheduleRows.count) jadwal. Tekan Simpan semua jadwal untuk menerapkannya ke server."
                 }
-                scheduleRows = raw.map(NativeScheduleDraft.init(dictionary:))
-                notice = "Backup dibaca: \(scheduleRows.count) jadwal. Tekan Simpan semua jadwal untuk menerapkannya ke server."
             } catch { notice = "Restore gagal: \(error.localizedDescription)" }
         }
     }
@@ -228,6 +238,8 @@ struct NativeManagementConsoleView: View {
                     case "Update": ongoingUpdateSection
                     case "Global": globalControlSection
                     case "Locotrack": locotrackSection
+                    case "Laporan": supportReportsSection
+                    case "Audit": auditSection
                     default: recruitmentSection
                     }
                 } else {
@@ -252,6 +264,11 @@ struct NativeManagementConsoleView: View {
                 guard locotrackAutoRefresh else { break }
                 try? await Task.sleep(nanoseconds: UInt64(max(5, min(30, locotrackRefreshInterval))) * 1_000_000_000)
             }
+        }
+        .task(id: section) {
+            guard isDirector, !token.isEmpty else { return }
+            if section == "Laporan" { await loadSupportReports() }
+            if section == "Audit" { await loadAuditLogs() }
         }
     }
 
@@ -369,6 +386,11 @@ struct NativeManagementConsoleView: View {
                     Label("Restore JSON", systemImage: "square.and.arrow.down").font(.system(size: 10, weight: .semibold)).frame(maxWidth: .infinity).padding(11)
                         .background(.white.opacity(0.07), in: Capsule()).overlay(Capsule().stroke(.white.opacity(0.20), lineWidth: 1))
                 }
+            }.buttonStyle(.plain)
+            Button { showScheduleImporter = true } label: {
+                Label("Import CSV (jadwal massal)", systemImage: "tablecells")
+                    .font(.system(size: 10, weight: .semibold)).frame(maxWidth: .infinity).padding(11)
+                    .background(.white.opacity(0.07), in: Capsule()).overlay(Capsule().stroke(.white.opacity(0.20), lineWidth: 1))
             }.buttonStyle(.plain)
             HStack(spacing: 8) {
                 Button("Aktifkan semua") { for index in scheduleRows.indices { scheduleRows[index].active = true } }
@@ -585,6 +607,17 @@ struct NativeManagementConsoleView: View {
             .nativeGlassPanel()
 
             VStack(alignment: .leading, spacing: 10) {
+                Text("GLOBAL APP APPEARANCE").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(.white.opacity(0.62))
+                Text("Tema standar aplikasi native. Pengguna tetap dapat memilih background personal; material Liquid Glass tetap netral.")
+                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.62))
+                field("Background awal HEX", text: $globalThemeStart)
+                field("Background akhir HEX", text: $globalThemeEnd)
+                Button { Task { await saveGlobalAppTheme() } } label: { actionLabel("Simpan tema global aplikasi") }
+                    .buttonStyle(.plain).disabled(busy || !isValidHex(globalThemeStart) || !isValidHex(globalThemeEnd))
+            }
+            .nativeGlassPanel()
+
+            VStack(alignment: .leading, spacing: 10) {
                 Text("OPERASI JADWAL GLOBAL").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundStyle(.white.opacity(0.62))
                 Text("Sumber jadwal dibaca ulang dari server sebelum ditulis. Jadwal non-KLB dipertahankan. Proses berjalan per stasiun dan melaporkan kegagalan parsial.")
                     .font(.system(size: 10)).foregroundStyle(.white.opacity(0.62))
@@ -678,6 +711,99 @@ struct NativeManagementConsoleView: View {
     }
 
     // MARK: Native system monitoring and Web Push
+
+    private var supportReportsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionTitle("Pusat Laporan", subtitle: "Insiden, maintenance, dan saran yang dikirim dari aplikasi native.")
+            Picker("Status laporan", selection: $supportFilter) {
+                Text("Terbuka").tag("open")
+                Text("Ditinjau").tag("triaged")
+                Text("Selesai").tag("resolved")
+                Text("Ditolak").tag("rejected")
+                Text("Semua").tag("ALL")
+            }.tint(.white).onChange(of: supportFilter) { _, _ in Task { await loadSupportReports() } }
+            Button { Task { await loadSupportReports() } } label: { actionLabel("Muat ulang laporan") }.buttonStyle(.plain).disabled(busy)
+            if supportReports.isEmpty {
+                Text("Belum ada laporan pada filter ini.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.62)).nativeGlassPanel()
+            }
+            ForEach(Array(supportReports.enumerated()), id: \.offset) { _, item in
+                supportReportCard(item)
+            }
+        }
+    }
+
+    private func supportReportCard(_ item: [String: Any]) -> some View {
+        let id = item["id"] as? String ?? ""
+        let status = item["status"] as? String ?? "open"
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text((item["category"] as? String ?? "feedback").uppercased()).font(.system(size: 8, weight: .heavy, design: .monospaced)).foregroundStyle(.white.opacity(0.62))
+                Spacer()
+                Text(status.uppercased()).font(.system(size: 8, weight: .heavy, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 5).background(.white.opacity(0.1), in: Capsule())
+            }
+            Text(item["title"] as? String ?? "Laporan").font(.system(size: 13, weight: .bold, design: .rounded))
+            Text(item["description"] as? String ?? "").font(.system(size: 10)).foregroundStyle(.white.opacity(0.72)).textSelection(.enabled)
+            Text("Stasiun: \(item["station_id"] as? String ?? "—") · \(item["created_at"] as? String ?? "")")
+                .font(.system(size: 8, design: .monospaced)).foregroundStyle(.white.opacity(0.52))
+            if let contact = item["contact"] as? String, !contact.isEmpty { Text("Kontak: \(contact)").font(.system(size: 9)).foregroundStyle(.white.opacity(0.65)) }
+            HStack(spacing: 8) {
+                Button("Tinjau") { Task { await updateSupportReport(id: id, status: "triaged") } }
+                Button("Selesai") { Task { await updateSupportReport(id: id, status: "resolved") } }
+                Button("Tolak") { Task { await updateSupportReport(id: id, status: "rejected") } }
+            }
+            .font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.88))
+        }.nativeGlassPanel()
+    }
+
+    private var auditSection: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            sectionTitle("Audit Trail", subtitle: "Riwayat perubahan server untuk tindakan Admin dan Direktur. Hanya Direktur yang dapat membaca.")
+            Button { Task { await loadAuditLogs() } } label: { actionLabel("Muat ulang audit") }.buttonStyle(.plain).disabled(busy)
+            if auditLogs.isEmpty { Text("Belum ada log atau migrasi Operations Center belum dijalankan.").font(.system(size: 11)).foregroundStyle(.white.opacity(0.62)).nativeGlassPanel() }
+            ForEach(Array(auditLogs.enumerated()), id: \.offset) { _, item in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text((item["action"] as? String ?? "aksi").replacingOccurrences(of: "_", with: " ").uppercased())
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                        Spacer()
+                        Text((item["actor_role"] as? String ?? "-").uppercased()).font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.64))
+                    }
+                    Text("\(item["entity"] as? String ?? "") · \(item["entity_id"] as? String ?? "—")").font(.system(size: 10)).foregroundStyle(.white.opacity(0.72))
+                    Text(item["created_at"] as? String ?? "").font(.system(size: 8, design: .monospaced)).foregroundStyle(.white.opacity(0.5))
+                }.nativeGlassPanel()
+            }
+        }
+    }
+
+    private func loadSupportReports() async {
+        guard !token.isEmpty else { return }
+        busy = true; defer { busy = false }
+        do {
+            let data = try await NativeManagementAPI.run(action: "getSupportReports", payload: ["status": supportFilter, "limit": 75], token: token)
+            supportReports = data["items"] as? [[String: Any]] ?? []
+            notice = "Laporan dimuat: \(supportReports.count)."
+        } catch { notice = error.localizedDescription }
+    }
+
+    private func updateSupportReport(id: String, status: String) async {
+        guard !id.isEmpty else { return }
+        busy = true; defer { busy = false }
+        do {
+            _ = try await NativeManagementAPI.run(action: "updateSupportReport", payload: ["reportId": id, "status": status], token: token)
+            notice = "Status laporan diperbarui: \(status)."
+            await loadSupportReports()
+        } catch { notice = error.localizedDescription }
+    }
+
+    private func loadAuditLogs() async {
+        guard !token.isEmpty else { return }
+        busy = true; defer { busy = false }
+        do {
+            let data = try await NativeManagementAPI.run(action: "getAuditLogs", payload: ["limit": 75], token: token)
+            auditLogs = data["items"] as? [[String: Any]] ?? []
+            notice = "Audit trail dimuat: \(auditLogs.count) aktivitas."
+        } catch { notice = error.localizedDescription }
+    }
 
     private var systemSection: some View {
         let checks = systemMonitoring["checks"] as? [String: Any] ?? [:]
@@ -1114,6 +1240,10 @@ struct NativeManagementConsoleView: View {
             publicCountdownSubtitle = publicValue["subtitle"] as? String ?? ""
             if let target = publicValue["targetAt"] as? String, let date = ISO8601DateFormatter().date(from: target) { publicCountdownTargetAt = date }
             if let mapValues = settings["last_updated_map"] as? [String: String] { lastUpdatedMap = mapValues }
+            if let globalTheme = settings["native_app_theme"] as? [String: Any] {
+                globalThemeStart = globalTheme["start"] as? String ?? "#080808"
+                globalThemeEnd = globalTheme["end"] as? String ?? "#202020"
+            }
             if selectedMapStationID.isEmpty { selectedMapStationID = stationsAdmin.first?.id ?? model.selectedStationID }
             lastUpdatedMapText = lastUpdatedMap[selectedMapStationID] ?? ""
         } catch { notice = error.localizedDescription }
@@ -1133,6 +1263,60 @@ struct NativeManagementConsoleView: View {
             applications = items.map(NativeRecruitmentApplication.init)
             notice = "Recruitment dimuat · \(data["total"] as? Int ?? items.count) lamaran."
         } catch { notice = error.localizedDescription }
+    }
+
+    private func parseScheduleCSV(_ data: Data) throws -> [NativeScheduleDraft] {
+        guard let source = String(data: data, encoding: .utf8) else { throw NativeManagementError.server("File CSV harus menggunakan UTF-8.") }
+        var rows: [[String]] = []
+        var row: [String] = []
+        var cell = ""
+        var quoted = false
+        let chars = Array(source.replacingOccurrences(of: "\u{FEFF}", with: ""))
+        var index = 0
+        while index < chars.count {
+            let character = chars[index]
+            if character == "\"" {
+                if quoted && index + 1 < chars.count && chars[index + 1] == "\"" { cell.append("\""); index += 1 }
+                else { quoted.toggle() }
+            } else if character == "," && !quoted {
+                row.append(cell); cell = ""
+            } else if (character == "\n" || character == "\r") && !quoted {
+                if character == "\r" && index + 1 < chars.count && chars[index + 1] == "\n" { index += 1 }
+                row.append(cell); cell = ""; rows.append(row); row = []
+            } else { cell.append(character) }
+            index += 1
+        }
+        guard !quoted else { throw NativeManagementError.server("CSV memiliki tanda kutip yang tidak berpasangan.") }
+        if !cell.isEmpty || !row.isEmpty { row.append(cell); rows.append(row) }
+        guard rows.count >= 2, rows.count <= 10001 else { throw NativeManagementError.server("CSV harus berisi header dan 1–10.000 baris jadwal.") }
+        let headers = rows[0].map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        func column(_ names: [String]) -> Int? { headers.firstIndex(where: { names.contains($0) }) }
+        guard let no = column(["no", "nomor", "nomor_ka"]), let name = column(["nama", "name", "nama_kereta"]),
+              let arrival = column(["datang", "arrival"]), let departure = column(["berangkat", "departure"]) else {
+            throw NativeManagementError.server("Header CSV wajib memuat no/nomor, nama, datang, dan berangkat.")
+        }
+        let relation = column(["relasi", "relation"]), status = column(["status"]), active = column(["active", "aktif", "is_active"])
+        func value(_ record: [String], _ position: Int?) -> String {
+            guard let position, position < record.count else { return "" }
+            return record[position].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var output: [NativeScheduleDraft] = []
+        for (offset, record) in rows.dropFirst().enumerated() {
+            if record.count == 1 && record[0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+            let number = value(record, no), trainName = value(record, name)
+            guard !number.isEmpty, !trainName.isEmpty else { throw NativeManagementError.server("Nomor dan nama kereta wajib di baris CSV \(offset + 2).") }
+            var draft = NativeScheduleDraft()
+            draft.number = number; draft.name = trainName; draft.relation = value(record, relation)
+            draft.arrival = value(record, arrival).isEmpty ? "Ls" : value(record, arrival)
+            draft.departure = value(record, departure)
+            let statusValue = value(record, status).uppercased()
+            draft.status = ["REGULER", "FAKULTATIF", "KLB", "DINAS"].contains(statusValue) ? statusValue : "REGULER"
+            let activeValue = value(record, active).lowercased()
+            draft.active = activeValue.isEmpty || !["false", "0", "no", "nonaktif"].contains(activeValue)
+            output.append(draft)
+        }
+        guard !output.isEmpty else { throw NativeManagementError.server("Tidak ada jadwal valid dalam file CSV.") }
+        return output
     }
 
     private var scheduleBackupText: String {
@@ -1250,6 +1434,22 @@ struct NativeManagementConsoleView: View {
             notice = "Stasiun \(station.name) berhasil dihapus."; await loadDirectorData()
         } catch { notice = error.localizedDescription }
         stationToDelete = nil
+    }
+
+    private func isValidHex(_ raw: String) -> Bool {
+        raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().range(of: "^#[0-9A-F]{6}$", options: .regularExpression) != nil
+    }
+
+    private func saveGlobalAppTheme() async {
+        guard isValidHex(globalThemeStart), isValidHex(globalThemeEnd) else { notice = "Gunakan HEX #RRGGBB untuk kedua warna."; return }
+        busy = true; defer { busy = false }
+        do {
+            _ = try await NativeManagementAPI.run(action: "saveSetting", payload: [
+                "key": "native_app_theme",
+                "value": ["start": globalThemeStart.uppercased(), "end": globalThemeEnd.uppercased()]
+            ], token: token)
+            notice = "Tema global tersimpan. Perangkat tanpa tema personal akan menerapkannya saat sinkronisasi."
+        } catch { notice = error.localizedDescription }
     }
 
     private func saveOngoingUpdate() async {

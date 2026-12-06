@@ -85,6 +85,16 @@ require("WebView" not in main_java and "https://depo-kereta.vercel.app/" not in 
         "Android main app must not be a website WebView wrapper")
 require("NativeAdminApi.login" in main_java and "new NativeManagementScreen" in main_java,
         "Android native Admin/Director screens must use the native management workspace")
+require("new NativeSupportReportScreen" in main_java and "Pusat Bantuan" in main_java,
+        "Android native incident/feedback screen must be reachable from the dashboard")
+require("importSchedulesCsv" in management_java and "parseCsv" in management_java,
+        "Android native schedule bulk CSV import is missing")
+require("renderSupportReports" in management_java and "renderAuditLogs" in management_java and '"Laporan"' in management_java,
+        "Android Director/Admin Master support inbox or audit log screens are missing")
+require("GLOBAL APP APPEARANCE" in management_java and "native_app_theme" in management_java,
+        "Android Director Global Theme Manager is missing")
+require("favoriteStationIds" in main_java and "toggleFavoriteStation" in main_java,
+        "Android station favorites and quick-switch are missing")
 require(all(x in management_java for x in ("getStationAdminData", "saveSchedules", "saveBanner", "setStationPassword", "getRecruitmentAdminData", "saveRecruitmentSettings", "updateRecruitmentApplicationStatus", "createStation", "saveStation", "deleteStation", "last_updated_map", "showEditStationDialog", "recruitmentFilter")),
         "Android native Admin/Director workspace is missing one or more structured management forms")
 require("Payload JSON" not in main_java + management_java and "Jalankan operasi" not in main_java + management_java,
@@ -107,6 +117,8 @@ require(main_java.count("setupWith(appBlurTarget") >= 3 and "setBlurRadius(26f)"
         "Android active navigation lens must blur live content independently from the outer glass bar")
 require("showBackgroundSettings()" in main_java and "BACKGROUND_PRESETS" in main_java and "app_background_start" in main_java,
         "Android native background picker/presets/custom HEX controls are missing")
+require("getNativeAppTheme" in main_java and "app_background_custom" in main_java,
+        "Android native app must apply global theme by default and preserve personal overrides")
 require("private BlurView navLens" in main_java and "navLens = new BlurView(this)" in main_java,
         "Android selected navigation lens must blur the live screen rather than use a solid tab fill")
 require("new int[]{0x6A3A3A3A, 0x58303030, 0x6A242424}" in main_java and "new int[]{0x70202020, 0x64171717, 0x76202020}" in main_java,
@@ -115,8 +127,8 @@ require("new FrameLayout.LayoutParams(-1, dp(88), Gravity.BOTTOM)" in main_java 
         "Android reference-style pill must be taller and blur live content beneath the bar")
 require("com.github.Dimezis:BlurView:version-3.2.0" in android_gradle and "https://jitpack.io" in android_settings,
         "Android BlurView dependency/repository is missing")
-require('versionName = "0.5.9"' in android_gradle and 'versionCode = 21' in android_gradle,
-        "Android app version must match the native Liquid Glass background-picker release")
+require('versionName = "0.6.0"' in android_gradle and 'versionCode = 22' in android_gradle,
+        "Android app version must match the native operations-center release")
 require("NativeManagementScreen.this.stationId = NativeManagementScreen.this.stationIds[position];" in management_java,
         "Android station picker must update the enclosing screen field, not capture the constructor parameter")
 require(re.search(r"(?<!\.)\bstationId\s*=\s*NativeManagementScreen\.this\.stationIds\[position\]", management_java) is None,
@@ -196,6 +208,14 @@ require("WKWebView" not in swift_app + swift_native and "DepoPortalView" not in 
         "iOS main app must not embed the website in WKWebView")
 require("NativeManagementConsoleView" in swift_native and "NativeManagementAPI.login" in swift_management_views and "NativeManagementAPI.run" in swift_management_views,
         "iOS native Admin/Director screens must use the structured server-backed management workspace")
+require("NativeSupportReportView" in swift_native and "submitSupportReport" in (ios / "App/NativeSupportReportView.swift").read_text(encoding="utf-8"),
+        "iOS native incident/feedback form is missing")
+require("parseScheduleCSV" in swift_management_views and ".commaSeparatedText" in swift_management_views,
+        "iOS native schedule bulk CSV import is missing")
+require("supportReportsSection" in swift_management_views and "auditSection" in swift_management_views and '"Laporan"' in swift_management_views,
+        "iOS Director/Admin Master support inbox or audit log screens are missing")
+require("favoriteStationIDs" in swift_native and "favoriteStationStrip" in swift_native,
+        "iOS station favorites and quick-switch are missing")
 require(all(x in swift_management_views for x in ("NativeStationEditSheet", "saveStation(stationID:", "getDirectorAdminData", ".task(id: opensAt)")),
         "iOS native station editing, Director data loading, or Recruitment countdown auto-open is missing")
 require(all(x in swift_management_views for x in ("schedulesSection", "bannerSection", "passwordSection", "recruitmentSection", "directorStationsSection", "ongoingUpdateSection", "NativeRecruitmentApplicantView", "saveMapUpdate")),
@@ -208,6 +228,10 @@ require(".simultaneousGesture(DragGesture" in swift_native and ".safeAreaPadding
         "iOS glass navbar must support finger-driven drag and overlay moving content behind the glass")
 require("NativeAppearancePickerView" in swift_native and "paintpalette" in swift_native,
         "iOS native background picker entry point is missing")
+require("getNativeAppTheme" in swift_native and "personalOverride" in swift_native,
+        "iOS native app must apply the global theme unless a personal background override is selected")
+require("GLOBAL APP APPEARANCE" in swift_management_views and "native_app_theme" in swift_management_views,
+        "Native Director Global Theme Manager is missing")
 require((ios / "App/NativeAppearancePickerView.swift").exists(),
         "iOS native background picker and custom gradient color controls are missing")
 if (ios / "App/NativeAppearancePickerView.swift").exists():
@@ -216,8 +240,8 @@ if (ios / "App/NativeAppearancePickerView.swift").exists():
             "iOS native background picker must include both custom gradient color controls")
     require("NativeBackgroundPreset.all" in appearance and "#080808" in appearance,
             "iOS native background picker must include the neutral default and preset gradients")
-require('MARKETING_VERSION: "0.5.9"' in (ios / "project.yml").read_text(encoding="utf-8"),
-        "iOS marketing version must match v0.5.9")
+require('MARKETING_VERSION: "0.6.0"' in (ios / "project.yml").read_text(encoding="utf-8"),
+        "iOS marketing version must match v0.6.0")
 require(".ultraThinMaterial" in swift_native,
         "iOS versions before iOS 26 must have a native material fallback for the glass navbar")
 require("TimelineView(.periodic(from: .now, by: 1))" in swift_native and "scheduleCard(at: clock.date)" in swift_native,
@@ -248,6 +272,19 @@ require('android:layout_height="match_parent"' not in tall_layout.split('android
         "Tall countdown panel should not stretch to the full widget height")
 require(len(list((android / "res/drawable").glob("widget_theme_*.xml"))) == 23,
         "Android must include all 23 gradient themes")
+
+# Native Operations Center API, migration and client entry points.
+api_source = (ROOT / "website/api/supabase.js").read_text(encoding="utf-8")
+operations_migration = ROOT / "website/supabase-operations-center-migration.sql"
+require(operations_migration.exists(), "Supabase Operations Center migration is missing")
+require(all(x in api_source for x in ("submitSupportReport", "getSupportReports", "updateSupportReport", "getAuditLogs", "writeAuditLog", "getNativeAppTheme", "normalizeNativeAppTheme")),
+        "Server Operations Center actions/audit hooks are incomplete")
+if operations_migration.exists():
+    migration_text = operations_migration.read_text(encoding="utf-8")
+    require("create table if not exists public.support_reports" in migration_text and "create table if not exists public.admin_audit_logs" in migration_text,
+            "Supabase Operations Center migration must create support and audit tables")
+    require("revoke all on public.support_reports from anon, authenticated" in migration_text and "revoke all on public.admin_audit_logs from anon, authenticated" in migration_text,
+            "Operations Center tables must not grant direct anon/authenticated access")
 
 # Build config and API setup.
 require((ROOT / "scripts/configure_widget_api.py").exists(), "Missing widget API configuration script")

@@ -199,6 +199,6 @@ test("native Liquid Glass overlays live content and native background picker is 
   assert.match(appearance, /ColorPicker\("Warna awal"/);
   assert.match(appearance, /ColorPicker\("Warna akhir"/);
   assert.match(appearance, /NativeBackgroundPreset\.all/);
-  assert.match(gradle, /versionName = "0\.5\.9"/);
-  assert.match(project, /MARKETING_VERSION: "0\.5\.9"/);
+  assert.match(gradle, /versionName = "0\.6\.0"/);
+  assert.match(project, /MARKETING_VERSION: "0\.6\.0"/);
 });

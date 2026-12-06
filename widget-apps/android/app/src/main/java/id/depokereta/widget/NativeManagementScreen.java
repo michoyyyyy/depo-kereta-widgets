@@ -68,6 +68,9 @@ public final class NativeManagementScreen extends LinearLayout {
     private final ArrayList<ScheduleRow> scheduleRows = new ArrayList<>();
     private final ArrayList<JSONObject> applications = new ArrayList<>();
     private final ArrayList<JSONObject> stations = new ArrayList<>();
+    private final ArrayList<JSONObject> supportReports = new ArrayList<>();
+    private final ArrayList<JSONObject> auditLogs = new ArrayList<>();
+    private String supportFilter = "open";
 
     private static final int WHITE = 0xFFF7F7F7;
     private static final int MUTED = 0xBFFFFFFF;
@@ -146,8 +149,8 @@ public final class NativeManagementScreen extends LinearLayout {
 
     private View sectionTabs() {
         String[] names = director
-            ? new String[]{"Recruitment", "Stasiun", "Update", "Global", "Locotrack", "Sistem"}
-            : ("master".equals(role) ? new String[]{"Jadwal", "Banner", "Password", "Sistem"} : new String[]{"Jadwal", "Banner", "Password"});
+            ? new String[]{"Recruitment", "Stasiun", "Update", "Global", "Locotrack", "Laporan", "Audit", "Sistem"}
+            : ("master".equals(role) ? new String[]{"Jadwal", "Banner", "Password", "Laporan", "Sistem"} : new String[]{"Jadwal", "Banner", "Password"});
         FrameLayout outer = new FrameLayout(activity);
         outer.setPadding(dp(5), dp(5), dp(5), dp(5));
         outer.setMinimumHeight(dp(50));
@@ -233,6 +236,8 @@ public final class NativeManagementScreen extends LinearLayout {
             else if ("Update".equals(section)) renderOngoingUpdate();
             else if ("Global".equals(section)) renderGlobalControls();
             else if ("Locotrack".equals(section)) content.addView(new NativeLocotrackPanel(activity, token, message -> notice.setText(message)));
+            else if ("Laporan".equals(section)) renderSupportReports();
+            else if ("Audit".equals(section)) renderAuditLogs();
             else renderRecruitment();
         } else {
             if ("Banner".equals(section)) renderBanner();
@@ -254,6 +259,9 @@ public final class NativeManagementScreen extends LinearLayout {
         });
         backupRow.addView(backup, new LayoutParams(0, dp(42), 1f)); backupRow.addView(restore, new LayoutParams(0, dp(42), 1f));
         content.addView(backupRow, top(7));
+        Button importCsv = ghostButton("Import CSV · nomor, relasi, nama, datang, berangkat, status, active");
+        importCsv.setOnClickListener(v -> { if (activity instanceof MainActivity) ((MainActivity) activity).pickScheduleCsvFile(); else notice.setText("Pemilih file hanya tersedia dari aplikasi utama."); });
+        content.addView(importCsv, top(6));
         LinearLayout bulkRow = new LinearLayout(activity); bulkRow.setOrientation(HORIZONTAL);
         Button activateAll = ghostButton("Aktifkan semua"); activateAll.setOnClickListener(v -> { for (ScheduleRow row : scheduleRows) row.active.setChecked(true); notice.setText("Semua jadwal ditandai aktif. Tekan Simpan semua jadwal untuk menerapkan."); });
         Button sortRows = ghostButton("Urutkan waktu"); sortRows.setOnClickListener(v -> { sortScheduleRows(); notice.setText("Jadwal diurutkan di perangkat. Tekan Simpan semua jadwal untuk menerapkan."); });
@@ -263,6 +271,68 @@ public final class NativeManagementScreen extends LinearLayout {
         for (ScheduleRow row : scheduleRows) content.addView(row.card, top(9));
         Button save = actionButton("Simpan semua jadwal"); save.setOnClickListener(v -> saveSchedules()); content.addView(save, top(12));
         Button reload = ghostButton("Muat ulang jadwal"); reload.setOnClickListener(v -> loadStationData()); content.addView(reload, top(7));
+    }
+
+    public void importSchedulesCsv(String raw) {
+        try {
+            ArrayList<ArrayList<String>> rows = parseCsv(raw);
+            if (rows.size() < 2 || rows.size() > 10001) throw new IllegalArgumentException("CSV harus memiliki header dan 1–10.000 baris jadwal.");
+            ArrayList<String> headers = rows.get(0);
+            java.util.HashMap<String,Integer> columns = new java.util.HashMap<>();
+            for (int i=0;i<headers.size();i++) columns.put(headers.get(i).trim().replace("\uFEFF", "").toLowerCase(Locale.ROOT), i);
+            int no = csvColumn(columns, "no", "nomor", "nomor_ka");
+            int relation = csvColumn(columns, "relasi", "relation");
+            int name = csvColumn(columns, "nama", "name", "nama_kereta");
+            int arrival = csvColumn(columns, "datang", "arrival");
+            int departure = csvColumn(columns, "berangkat", "departure");
+            int status = csvColumn(columns, "status");
+            int active = csvColumn(columns, "active", "aktif", "is_active");
+            if (no < 0 || name < 0 || arrival < 0 || departure < 0) throw new IllegalArgumentException("Header CSV wajib memuat no/nomor, nama, datang, dan berangkat.");
+            JSONArray imported = new JSONArray();
+            for (int i=1;i<rows.size();i++) {
+                ArrayList<String> row = rows.get(i);
+                if (row.size()==1 && row.get(0).trim().isEmpty()) continue;
+                String trainNo = csvValue(row,no), trainName = csvValue(row,name);
+                if (trainNo.isEmpty() || trainName.isEmpty()) throw new IllegalArgumentException("Nomor dan nama kereta wajib di baris CSV " + (i+1) + ".");
+                JSONObject item = obj("no",trainNo,"relasi",csvValue(row,relation),"nama",trainName,
+                    "datang",csvValue(row,arrival).isEmpty()?"Ls":csvValue(row,arrival),
+                    "berangkat",csvValue(row,departure),"status",csvValue(row,status).isEmpty()?"REGULER":csvValue(row,status).toUpperCase(Locale.ROOT),
+                    "active",active<0 || !csvValue(row,active).equalsIgnoreCase("false") && !csvValue(row,active).equals("0"));
+                imported.put(item);
+            }
+            importSchedulesJson(imported.toString());
+        } catch (Exception error) { notice.setText("Import CSV gagal: " + error.getMessage()); }
+    }
+
+    private int csvColumn(java.util.Map<String,Integer> columns, String... names) {
+        for (String name : names) if (columns.containsKey(name)) return columns.get(name);
+        return -1;
+    }
+
+    private String csvValue(ArrayList<String> row, int index) {
+        return index < 0 || index >= row.size() ? "" : row.get(index).trim();
+    }
+
+    private ArrayList<ArrayList<String>> parseCsv(String source) {
+        ArrayList<ArrayList<String>> result = new ArrayList<>();
+        ArrayList<String> row = new ArrayList<>(); StringBuilder cell = new StringBuilder();
+        boolean quoted = false;
+        String raw = source == null ? "" : source.replace("\uFEFF", "");
+        for (int i=0;i<raw.length();i++) {
+            char c = raw.charAt(i);
+            if (c == '"') {
+                if (quoted && i+1<raw.length() && raw.charAt(i+1)=='"') { cell.append('"'); i++; }
+                else quoted = !quoted;
+            } else if (c==',' && !quoted) { row.add(cell.toString()); cell.setLength(0); }
+            else if ((c=='\n' || c=='\r') && !quoted) {
+                if (c=='\r' && i+1<raw.length() && raw.charAt(i+1)=='\n') i++;
+                row.add(cell.toString()); cell.setLength(0); result.add(row); row = new ArrayList<>();
+            } else cell.append(c);
+        }
+        if (quoted) throw new IllegalArgumentException("CSV memiliki tanda kutip yang tidak berpasangan.");
+        if (cell.length()>0 || !row.isEmpty()) { row.add(cell.toString()); result.add(row); }
+        if (result.size()>10001) throw new IllegalArgumentException("CSV melebihi batas 10.000 baris.");
+        return result;
     }
 
     private ScheduleRow createScheduleRow(JSONObject raw) {
@@ -441,6 +511,84 @@ public final class NativeManagementScreen extends LinearLayout {
         return card;
     }
 
+    private void renderSupportReports() {
+        cardTitle("Pusat Laporan", "Tinjau laporan insiden, maintenance, dan saran dari aplikasi native.");
+        Spinner filter = new Spinner(activity);
+        String[] labels = {"Terbuka", "Ditinjau", "Selesai", "Ditolak", "Semua"};
+        String[] values = {"open", "triaged", "resolved", "rejected", "ALL"};
+        filter.setAdapter(new ArrayAdapter<>(activity, android.R.layout.simple_spinner_dropdown_item, labels));
+        for (int i=0;i<values.length;i++) if (values[i].equals(supportFilter)) filter.setSelection(i);
+        filter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            boolean first = true;
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (!first && position >= 0 && position < values.length && !supportFilter.equals(values[position])) {
+                    supportFilter = values[position]; loadSupportReports();
+                }
+                first = false;
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        content.addView(filter, top(6));
+        Button refresh = ghostButton("Muat ulang laporan"); refresh.setOnClickListener(v -> loadSupportReports()); content.addView(refresh, top(7));
+        if (supportReports.isEmpty()) content.addView(info("Belum ada laporan dimuat. Tekan Muat ulang laporan. Pastikan migrasi Operations Center sudah dijalankan."), top(8));
+        for (JSONObject report : supportReports) {
+            LinearLayout card = panel();
+            card.addView(label(report.optString("category", "feedback").toUpperCase(Locale.ROOT) + " · " + report.optString("status", "open").toUpperCase(Locale.ROOT), 9, MUTED, true));
+            card.addView(label(report.optString("title", "Laporan"), 14, WHITE, true), top(5));
+            TextView description = label(report.optString("description", ""), 10, MUTED, false); description.setTextIsSelectable(true); card.addView(description, top(5));
+            card.addView(label("Stasiun: " + report.optString("station_id", "—") + " · " + report.optString("created_at", ""), 8, MUTED, false), top(5));
+            if (!report.optString("contact", "").isEmpty()) card.addView(label("Kontak: " + report.optString("contact"), 9, MUTED, false), top(4));
+            String reportId = report.optString("id", "");
+            LinearLayout actions = new LinearLayout(activity); actions.setOrientation(HORIZONTAL);
+            Button triage = ghostButton("Tinjau"); triage.setOnClickListener(v -> updateSupportReport(reportId, "triaged"));
+            Button done = ghostButton("Selesai"); done.setOnClickListener(v -> updateSupportReport(reportId, "resolved"));
+            Button reject = ghostButton("Tolak"); reject.setOnClickListener(v -> updateSupportReport(reportId, "rejected"));
+            actions.addView(triage, new LayoutParams(0, dp(40), 1)); actions.addView(done, new LayoutParams(0, dp(40), 1)); actions.addView(reject, new LayoutParams(0, dp(40), 1));
+            card.addView(actions, top(8)); content.addView(card, top(8));
+        }
+    }
+
+    private void loadSupportReports() {
+        notice.setText("Memuat laporan…");
+        api("getSupportReports", obj("status", supportFilter, "limit", 75), response -> {
+            supportReports.clear(); JSONArray items = response.optJSONArray("items");
+            if (items != null) for (int i=0;i<items.length();i++) if (items.optJSONObject(i) != null) supportReports.add(items.optJSONObject(i));
+            notice.setText("Laporan dimuat: " + supportReports.size());
+            if ("Laporan".equals(section)) renderSection();
+        });
+    }
+
+    private void updateSupportReport(String id, String status) {
+        if (id == null || id.isEmpty()) return;
+        api("updateSupportReport", obj("reportId", id, "status", status), response -> {
+            notice.setText("Status laporan diperbarui: " + status);
+            loadSupportReports();
+        });
+    }
+
+    private void renderAuditLogs() {
+        cardTitle("Audit Trail", "Riwayat tindakan administrasi yang tercatat di server. Hanya Direktur yang dapat membaca.");
+        Button refresh = ghostButton("Muat ulang audit"); refresh.setOnClickListener(v -> loadAuditLogs()); content.addView(refresh, top(7));
+        if (auditLogs.isEmpty()) content.addView(info("Belum ada log atau migrasi Operations Center belum dijalankan. Tekan Muat ulang audit."), top(8));
+        for (JSONObject item : auditLogs) {
+            LinearLayout card = panel();
+            card.addView(label(item.optString("action", "aksi").replace('_', ' ').toUpperCase(Locale.ROOT), 9, WHITE, true));
+            card.addView(label(item.optString("entity", "") + " · " + item.optString("entity_id", "—"), 10, MUTED, false), top(4));
+            card.addView(label(item.optString("actor_role", "-").toUpperCase(Locale.ROOT) + " · " + item.optString("created_at", ""), 8, MUTED, false), top(4));
+            content.addView(card, top(7));
+        }
+    }
+
+    private void loadAuditLogs() {
+        notice.setText("Memuat audit trail…");
+        api("getAuditLogs", obj("limit", 75), response -> {
+            auditLogs.clear(); JSONArray items = response.optJSONArray("items");
+            if (items != null) for (int i=0;i<items.length();i++) if (items.optJSONObject(i) != null) auditLogs.add(items.optJSONObject(i));
+            notice.setText("Audit trail dimuat: " + auditLogs.size() + " aktivitas.");
+            if ("Audit".equals(section)) renderSection();
+        });
+    }
+
     private void renderDirectorStations() {
         cardTitle("Manajemen stasiun", "Tambahkan stasiun baru atau hapus stasiun non-inti.");
         EditText id=field("ID stasiun, huruf kecil", ""); EditText code=field("Kode stasiun", ""); EditText name=field("Nama stasiun", "");
@@ -516,6 +664,24 @@ public final class NativeManagementScreen extends LinearLayout {
         Button sort = ghostButton("Urutkan jadwal semua stasiun"); sort.setOnClickListener(v -> confirmGlobalScheduleOperation(null, true));
         bulk.addView(enableKlb, top(8)); bulk.addView(disableKlb, top(6)); bulk.addView(sort, top(6));
         content.addView(bulk, top(10));
+
+        JSONObject settings = directorPayload.optJSONObject("settings");
+        if (settings == null) settings = new JSONObject();
+        JSONObject globalTheme = settings.optJSONObject("native_app_theme");
+        if (globalTheme == null) globalTheme = new JSONObject();
+        EditText backgroundStart = field("Background awal HEX", globalTheme.optString("start", "#080808"));
+        EditText backgroundEnd = field("Background akhir HEX", globalTheme.optString("end", "#202020"));
+        LinearLayout theme = panel(); theme.addView(label("GLOBAL APP APPEARANCE", 10, WHITE, true));
+        theme.addView(info("Tema ini menjadi background standar aplikasi native. Pengguna tetap dapat memilih background personal di perangkatnya. Permukaan Liquid Glass tetap netral."), top(5));
+        theme.addView(backgroundStart, top(7)); theme.addView(backgroundEnd, top(7));
+        Button saveTheme = actionButton("Simpan tema global aplikasi");
+        saveTheme.setOnClickListener(v -> {
+            String start = value(backgroundStart).trim().toUpperCase(Locale.ROOT);
+            String end = value(backgroundEnd).trim().toUpperCase(Locale.ROOT);
+            if (!start.matches("#[0-9A-F]{6}") || !end.matches("#[0-9A-F]{6}")) { notice.setText("Gunakan HEX #RRGGBB untuk kedua warna."); return; }
+            api("saveSetting", obj("key", "native_app_theme", "value", obj("start", start, "end", end)), response -> notice.setText("Tema global tersimpan. Perangkat tanpa tema personal akan menerapkannya saat sinkronisasi."));
+        });
+        theme.addView(saveTheme, top(9)); content.addView(theme, top(10));
     }
 
     private ArrayList<String> managedStationIds() {

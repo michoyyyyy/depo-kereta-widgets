@@ -92,6 +92,15 @@ struct NativeAppearancePickerView: View {
                         }
                     }
 
+                    Button {
+                        Task { await model.useGlobalBackground() }
+                    } label: {
+                        HStack { Image(systemName: "globe"); Text("Gunakan tema global Direktur"); Spacer(); Image(systemName: "arrow.down.circle") }
+                            .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                            .padding(12).background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.8))
+                    }.buttonStyle(.plain)
+
                     DisclosureGroup("Warna custom", isExpanded: $showCustom) {
                         VStack(alignment: .leading, spacing: 13) {
                             ColorPicker("Warna awal", selection: $startColor, supportsOpacity: false)

@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-# Run this script from the extracted Depo-Kereta-OneApp-v0.5.9 folder.
+# Run this script from the extracted Depo-Kereta-OneApp-v0.6.0 folder.
 $SourceCandidate = $PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($SourceCandidate)) {
     # Also works if the script text is pasted into PowerShell from the extracted source folder.
@@ -81,7 +81,7 @@ if ($LASTEXITCODE -gt 1) {
 }
 
 if ($HasChanges) {
-    git commit -m "Build Android/iOS compile fixes for native Depo Kereta One App v0.5.9"
+    git commit -m "Native Operations Center and multi-station tools v0.6.0"
     if ($LASTEXITCODE -ne 0) {
         throw "git commit gagal. Periksa identitas Git atau perubahan yang belum terselesaikan."
     }
@@ -99,5 +99,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ""
-Write-Host "BERHASIL: source Depo Kereta One App v0.5.9 sudah dikirim ke GitHub." -ForegroundColor Green
+Write-Host "BERHASIL: source Depo Kereta One App v0.6.0 sudah dikirim ke GitHub." -ForegroundColor Green
 Write-Host "Berikutnya: GitHub -> Actions -> Build Depo Kereta One App -> Run workflow." -ForegroundColor Green

@@ -7,6 +7,9 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 10;
 const SUPABASE_REQUEST_TIMEOUT_MS = 15000;
 const loginAttempts = new Map();
+const supportReportAttempts = new Map();
+const SUPPORT_REPORT_WINDOW_MS = 15 * 60 * 1000;
+const SUPPORT_REPORT_MAX = 4;
 
 function json(res, status, data) {
   res.statusCode = status;
@@ -166,6 +169,126 @@ function recordFailedLogin(req) {
   else record.count += 1;
 }
 
+function supportRateKey(req) {
+  const secret = getSessionSecret();
+  return crypto.createHmac('sha256', secret).update(getClientIp(req)).digest('hex');
+}
+
+function enforceSupportReportLimit(req) {
+  const key = supportRateKey(req);
+  const now = Date.now();
+  const record = supportReportAttempts.get(key);
+  if (!record || now - record.startedAt >= SUPPORT_REPORT_WINDOW_MS) {
+    supportReportAttempts.set(key, { startedAt: now, count: 1 });
+    return;
+  }
+  if (record.count >= SUPPORT_REPORT_MAX) {
+    const error = new Error('Batas laporan tercapai. Coba kembali beberapa menit lagi.');
+    error.statusCode = 429;
+    throw error;
+  }
+  record.count += 1;
+}
+
+async function writeAuditLog(session, action, entity, entityId, details = {}) {
+  try {
+    await supabaseRequest('admin_audit_logs', 'POST', {
+      actor_role: String(session && session.role || 'unknown'),
+      actor_station_id: session && session.stationId ? String(session.stationId) : null,
+      action: String(action || '').slice(0, 80),
+      entity: String(entity || '').slice(0, 60),
+      entity_id: entityId == null ? null : String(entityId).slice(0, 120),
+      details: details && typeof details === 'object' && !Array.isArray(details) ? details : {},
+      created_at: new Date().toISOString()
+    }, 'return=minimal');
+  } catch (error) {
+    // Audit is best-effort: an optional audit migration must never make core ops fail.
+    console.error('Depo Kereta audit log unavailable:', error && error.message ? error.message : 'unknown');
+  }
+}
+
+async function submitSupportReport(req, body) {
+  enforceSupportReportLimit(req);
+  // Honeypot: bots receive an accepted response without creating a row.
+  if (String(body.website || '').trim()) return { accepted: true, status: 'received' };
+  const category = String(body.category || 'feedback').trim().toLowerCase();
+  const title = String(body.title || '').trim();
+  const description = String(body.description || '').trim();
+  const stationId = String(body.stationId || '').trim().toLowerCase();
+  const contact = String(body.contact || '').trim().slice(0, 160);
+  if (!['incident', 'feedback', 'maintenance', 'other'].includes(category)) {
+    const error = new Error('Kategori laporan tidak valid.'); error.statusCode = 400; throw error;
+  }
+  if (title.length < 5 || title.length > 120) {
+    const error = new Error('Judul laporan harus 5–120 karakter.'); error.statusCode = 400; throw error;
+  }
+  if (description.length < 15 || description.length > 3000) {
+    const error = new Error('Deskripsi harus 15–3.000 karakter.'); error.statusCode = 400; throw error;
+  }
+  if (stationId && !/^[a-z][a-z0-9]{1,30}$/.test(stationId)) {
+    const error = new Error('Stasiun laporan tidak valid.'); error.statusCode = 400; throw error;
+  }
+  const ipHash = supportRateKey(req);
+  const rows = await supabaseRequest('support_reports', 'POST', {
+    category, title, description,
+    station_id: stationId || null,
+    contact: contact || null,
+    status: 'open',
+    source: 'native_app',
+    ip_hash: ipHash,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString()
+  }, 'return=representation');
+  const report = Array.isArray(rows) ? rows[0] : null;
+  if (!report || !report.id) throw new Error('Laporan belum dapat disimpan. Periksa migrasi Operations Center.');
+  return { accepted: true, id: report.id, status: report.status || 'open', message: 'Laporan berhasil diterima.' };
+}
+
+async function listSupportReports(body = {}) {
+  const limit = Math.max(1, Math.min(100, Number(body.limit) || 50));
+  const status = String(body.status || 'ALL').toLowerCase();
+  const allowed = new Set(['all', 'open', 'triaged', 'resolved', 'rejected']);
+  if (!allowed.has(status)) { const error = new Error('Filter status laporan tidak valid.'); error.statusCode = 400; throw error; }
+  const query = new URLSearchParams({
+    select: 'id,category,title,description,station_id,contact,status,admin_note,source,created_at,updated_at',
+    order: 'created_at.desc',
+    limit: String(limit)
+  });
+  if (status !== 'all') query.set('status', 'eq.' + status);
+  const rows = await supabaseRequest('support_reports?' + query.toString(), 'GET');
+  return { items: Array.isArray(rows) ? rows : [] };
+}
+
+async function updateSupportReport(body, session) {
+  const id = String(body.reportId || '');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    const error = new Error('ID laporan tidak valid.'); error.statusCode = 400; throw error;
+  }
+  const status = String(body.status || '').toLowerCase();
+  if (!['open', 'triaged', 'resolved', 'rejected'].includes(status)) {
+    const error = new Error('Status laporan tidak valid.'); error.statusCode = 400; throw error;
+  }
+  const adminNote = String(body.adminNote || '').trim().slice(0, 2000);
+  await supabaseRequest('support_reports?id=eq.' + encodeURIComponent(id), 'PATCH', {
+    status,
+    admin_note: adminNote || null,
+    updated_at: new Date().toISOString()
+  }, 'return=minimal');
+  await writeAuditLog(session, 'update_support_report', 'support_report', id, { status });
+  return { saved: true, id, status };
+}
+
+async function listAuditLogs(body = {}) {
+  const limit = Math.max(1, Math.min(100, Number(body.limit) || 50));
+  const query = new URLSearchParams({
+    select: 'id,actor_role,actor_station_id,action,entity,entity_id,details,created_at',
+    order: 'created_at.desc',
+    limit: String(limit)
+  });
+  const rows = await supabaseRequest('admin_audit_logs?' + query.toString(), 'GET');
+  return { items: Array.isArray(rows) ? rows : [] };
+}
+
 function authorizeStation(session, stationId) {
   if (!stationId || typeof stationId !== 'string') throw new Error('ID stasiun tidak valid.');
   if (session.role === 'station' && session.stationId !== stationId) {
@@ -278,12 +401,33 @@ async function saveBanner(stationId, banner) {
   }, 'resolution=merge-duplicates,return=minimal');
 }
 
+function normalizeNativeAppTheme(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    const error = new Error('Tema global harus berupa objek warna.'); error.statusCode = 400; throw error;
+  }
+  const start = String(value.start || value.backgroundStart || '').trim().toUpperCase();
+  const end = String(value.end || value.backgroundEnd || '').trim().toUpperCase();
+  if (!/^#[0-9A-F]{6}$/.test(start) || !/^#[0-9A-F]{6}$/.test(end)) {
+    const error = new Error('Warna tema harus menggunakan format HEX #RRGGBB.'); error.statusCode = 400; throw error;
+  }
+  return { start, end };
+}
+
+async function getNativeAppTheme() {
+  const rows = await supabaseRequest('app_settings?select=value&key=eq.native_app_theme&limit=1', 'GET');
+  const stored = Array.isArray(rows) && rows[0] ? rows[0].value : null;
+  if (!stored) return { theme: { start: '#080808', end: '#202020' }, configured: false };
+  try { return { theme: normalizeNativeAppTheme(stored), configured: true }; }
+  catch (_) { return { theme: { start: '#080808', end: '#202020' }, configured: false }; }
+}
+
 async function saveSetting(key, value) {
-  const allowed = new Set(['on_going_update', 'last_updated_map']);
+  const allowed = new Set(['on_going_update', 'last_updated_map', 'native_app_theme']);
   if (!allowed.has(key)) throw new Error('Pengaturan ini tidak diizinkan untuk disimpan.');
+  const safeValue = key === 'native_app_theme' ? normalizeNativeAppTheme(value) : value;
   return supabaseRequest('app_settings?on_conflict=key', 'POST', {
     key,
-    value,
+    value: safeValue,
     updated_at: new Date().toISOString()
   }, 'resolution=merge-duplicates,return=minimal');
 }
@@ -681,6 +825,15 @@ module.exports = async function handler(req, res) {
       return json(res, 200, { token, role, stationId, expiresIn: 28800 });
     }
 
+    if (action === 'getNativeAppTheme') {
+      return json(res, 200, await getNativeAppTheme());
+    }
+
+    if (action === 'submitSupportReport') {
+      const result = await submitSupportReport(req, body);
+      return json(res, 201, result);
+    }
+
     if (action === 'getRecruitmentPublicState') {
       const settings = await getRecruitmentSettings();
       return json(res, 200, publicRecruitmentSettings(settings));
@@ -695,6 +848,18 @@ module.exports = async function handler(req, res) {
     }
 
     const session = verifyToken(req);
+    if (action === 'getSupportReports') {
+      authorizeGlobal(session);
+      return json(res, 200, await listSupportReports(body));
+    }
+    if (action === 'updateSupportReport') {
+      authorizeGlobal(session);
+      return json(res, 200, await updateSupportReport(body, session));
+    }
+    if (action === 'getAuditLogs') {
+      authorizeRecruitmentZero(session);
+      return json(res, 200, await listAuditLogs(body));
+    }
     if (action === 'getStationAdminData') {
       const stationId = String(body.stationId || '');
       if (session.role === 'station') authorizeStation(session, stationId);
@@ -721,7 +886,7 @@ module.exports = async function handler(req, res) {
       authorizeGlobal(session);
       const [stationRows, settingRows] = await Promise.all([
         supabaseRequest('stations?select=id,code,name,short_name,elevation,daop,corridor,metadata,default_banner,is_active,sort_order,last_updated&order=sort_order.asc&limit=1000', 'GET'),
-        supabaseRequest('app_settings?select=key,value&key=in.(on_going_update,last_updated_map)', 'GET')
+        supabaseRequest('app_settings?select=key,value&key=in.(on_going_update,last_updated_map,native_app_theme)', 'GET')
       ]);
       const settings = {};
       (Array.isArray(settingRows) ? settingRows : []).forEach(row => { settings[row.key] = row.value; });
@@ -755,6 +920,7 @@ module.exports = async function handler(req, res) {
         updated_at: new Date().toISOString()
       }, 'resolution=merge-duplicates,return=minimal');
       const saved = await getRecruitmentSettings();
+      await writeAuditLog(session, 'save_recruitment_settings', 'recruitment_settings', '1', { enabled, useCountdown });
       return json(res, 200, { saved: true, settings: publicRecruitmentSettings(saved) });
     }
     if (action === 'listRecruitmentApplications') {
@@ -793,6 +959,7 @@ module.exports = async function handler(req, res) {
           emailResult = await sendRecruitmentEmail(req, Object.assign({}, existing, { status, admin_note: adminNote, _manualEmailKey: nextDecisionKey }), 'decision');
         }
       }
+      await writeAuditLog(session, 'update_recruitment_status', 'recruitment_application', applicationId, { status });
       return json(res, 200, {
         saved: true,
         status,
@@ -862,6 +1029,7 @@ module.exports = async function handler(req, res) {
       }
       const stationMetadata = session.role === 'station' ? null : (body.station || null);
       await replaceSchedules(stationId, body.schedules, stationMetadata);
+      await writeAuditLog(session, 'save_schedules', 'station', stationId, { count: body.schedules.length });
       const stationName = String(body.station && (body.station.name || body.station.short_name) || stationId);
       await queuePushSafely({
         title: "Jadwal " + stationName + " diperbarui",
@@ -877,6 +1045,7 @@ module.exports = async function handler(req, res) {
       authorizeStation(session, stationId);
       if (session.role !== 'station' && body.station) await upsertStation(body.station);
       await saveBanner(stationId, body.banner);
+      await writeAuditLog(session, 'save_banner', 'station', stationId, { active: Boolean(body.banner && body.banner.active) });
       if (body.banner && body.banner.active && String(body.banner.text || "").trim()) {
         await queuePushSafely({
           title: String(body.banner.title || "Info Stasiun") + " · " + stationId.toUpperCase(),
@@ -891,6 +1060,7 @@ module.exports = async function handler(req, res) {
     if (action === 'saveSetting') {
       authorizeGlobal(session);
       await saveSetting(String(body.key || ''), body.value);
+      await writeAuditLog(session, 'save_setting', 'app_setting', String(body.key || ''), {});
       if (body.key === "on_going_update" && body.value && typeof body.value === "object") {
         const title = String(body.value.title || body.value.message || "Informasi layanan Depo Kereta").trim();
         const active = Boolean(body.value.active || body.value.publicCountdown && body.value.publicCountdown.active);
@@ -907,6 +1077,7 @@ module.exports = async function handler(req, res) {
     if (action === 'saveStation') {
       authorizeGlobal(session);
       await upsertStation(body.station);
+      await writeAuditLog(session, 'save_station', 'station', body.station && body.station.id, { code: body.station && body.station.code });
       return json(res, 200, { saved: true });
     }
     if (action === 'createStation') {
@@ -936,6 +1107,7 @@ module.exports = async function handler(req, res) {
         p_banner: body.banner && typeof body.banner === 'object' ? body.banner : {},
         p_password_hash: passwordHash
       });
+      await writeAuditLog(session, 'create_station', 'station', stationId, { code: station.code });
       await queuePushSafely({
         title: "Stasiun baru ditambahkan",
         body: String(station.name || station.code || stationId) + " kini tersedia di portal Depo Kereta.",
@@ -972,6 +1144,7 @@ module.exports = async function handler(req, res) {
       }
       // Foreign key ON DELETE CASCADE menghapus jadwal, banner, dan akun admin stasiun.
       await supabaseRequest('stations?id=eq.' + encodeURIComponent(stationId), 'DELETE', undefined, 'return=minimal');
+      await writeAuditLog(session, 'delete_station', 'station', stationId, {});
       return json(res, 200, { deleted: true, stationId });
     }
     if (action === 'setStationPassword') {
@@ -982,6 +1155,7 @@ module.exports = async function handler(req, res) {
       const station = await getStationRecord(stationId);
       if (!station) { const error = new Error('Stasiun tidak ditemukan.'); error.statusCode = 404; throw error; }
       await saveStationAccountPassword(stationId, String(body.password || ''));
+      await writeAuditLog(session, 'set_station_password', 'station_account', stationId, {});
       return json(res, 200, { saved: true, stationId });
     }
     return json(res, 400, { error: 'Aksi tidak dikenal.' });
@@ -996,5 +1170,12 @@ module.exports.__test = {
   ensureStationAdminAccounts,
   defaultStationAdminPassword,
   hashPassword,
-  verifyPassword
+  verifyPassword,
+  submitSupportReport,
+  listSupportReports,
+  listAuditLogs,
+  getNativeAppTheme,
+  normalizeNativeAppTheme,
+  writeAuditLog,
+  enforceSupportReportLimit
 };

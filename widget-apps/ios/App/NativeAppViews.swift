@@ -14,19 +14,53 @@ final class NativeAppModel: ObservableObject {
     @Published var theme: WidgetTheme = WidgetSharedStore.defaultTheme()
     @Published var backgroundStartHex: String = WidgetSharedStore.defaults?.string(forKey: "depo.native.background.start") ?? "#080808"
     @Published var backgroundEndHex: String = WidgetSharedStore.defaults?.string(forKey: "depo.native.background.end") ?? "#202020"
+    @Published var favoriteStationIDs: Set<String> = Set(WidgetSharedStore.defaults?.stringArray(forKey: "depo.native.favoriteStations") ?? [])
+
+    func toggleFavorite(_ stationID: String) {
+        if favoriteStationIDs.contains(stationID) {
+            favoriteStationIDs.remove(stationID)
+        } else {
+            guard favoriteStationIDs.count < 6 else { return }
+            favoriteStationIDs.insert(stationID)
+        }
+        WidgetSharedStore.defaults?.set(Array(favoriteStationIDs).sorted(), forKey: "depo.native.favoriteStations")
+    }
+
+    var favoriteStations: [StationDTO] {
+        stations.filter { favoriteStationIDs.contains($0.id) }
+    }
 
     var backgroundColors: [Color] {
         [Color(hexString: backgroundStartHex), Color(hexString: backgroundEndHex)]
     }
 
     func applyBackground(startHex: String, endHex: String) {
+        setBackground(startHex: startHex, endHex: endHex, personalOverride: true)
+    }
+
+    private func applyGlobalBackground(startHex: String, endHex: String) {
+        setBackground(startHex: startHex, endHex: endHex, personalOverride: false)
+    }
+
+    private func setBackground(startHex: String, endHex: String, personalOverride: Bool) {
         let start = Self.normalizedHex(startHex) ?? "#080808"
         let end = Self.normalizedHex(endHex) ?? "#202020"
         backgroundStartHex = start
         backgroundEndHex = end
         WidgetSharedStore.defaults?.set(start, forKey: "depo.native.background.start")
         WidgetSharedStore.defaults?.set(end, forKey: "depo.native.background.end")
+        WidgetSharedStore.defaults?.set(personalOverride, forKey: "depo.native.background.personalOverride")
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func useGlobalBackground() async {
+        do {
+            let result = try await NativeManagementAPI.publicAction("getNativeAppTheme", payload: [:])
+            let theme = result["theme"] as? [String: Any] ?? [:]
+            applyGlobalBackground(startHex: theme["start"] as? String ?? "#080808", endHex: theme["end"] as? String ?? "#202020")
+        } catch {
+            lastError = WidgetSharedStore.diagnosticText(for: error)
+        }
     }
 
     private static func normalizedHex(_ raw: String) -> String? {
@@ -37,6 +71,14 @@ final class NativeAppModel: ObservableObject {
     }
 
     func bootstrap() async {
+        let defaults = WidgetSharedStore.defaults
+        let hasOverrideFlag = defaults?.object(forKey: "depo.native.background.personalOverride") != nil
+        let hasLegacyPersonalTheme = defaults?.string(forKey: "depo.native.background.start") != nil || defaults?.string(forKey: "depo.native.background.end") != nil
+        if !hasOverrideFlag && hasLegacyPersonalTheme {
+            defaults?.set(true, forKey: "depo.native.background.personalOverride")
+        }
+        let hasPersonalOverride = defaults?.bool(forKey: "depo.native.background.personalOverride") ?? false
+        if !hasPersonalOverride { await useGlobalBackground() }
         await refreshStations()
         await refreshSchedule()
     }
@@ -135,6 +177,7 @@ struct NativeRootView: View {
     @EnvironmentObject private var model: NativeAppModel
     @State private var selectedTab: NativeTab = .dashboard
     @State private var showRecruitment = false
+    @State private var showSupport = false
     @State private var showAppearance = false
 
     var body: some View {
@@ -149,7 +192,7 @@ struct NativeRootView: View {
                 topBar
                 Group {
                     switch selectedTab {
-                    case .dashboard: NativeDashboardView(onRecruitment: { showRecruitment = true })
+                    case .dashboard: NativeDashboardView(onRecruitment: { showRecruitment = true }, onSupport: { showSupport = true })
                     case .stations: NativeStationsView()
                     case .admin: NativeManagementConsoleView(mode: .admin)
                     case .director: NativeManagementConsoleView(mode: .director)
@@ -166,6 +209,7 @@ struct NativeRootView: View {
                 .padding(.bottom, 5)
         }
         .sheet(isPresented: $showRecruitment) { NativeRecruitmentApplicantView() }
+        .sheet(isPresented: $showSupport) { NativeSupportReportView(stations: model.stations) }
         .sheet(isPresented: $showAppearance) {
             NativeAppearancePickerView().environmentObject(model)
                 .presentationDetents([.medium, .large])
@@ -343,6 +387,7 @@ private struct NativeLiquidTabBar: View {
 private struct NativeDashboardView: View {
     @EnvironmentObject private var model: NativeAppModel
     let onRecruitment: () -> Void
+    let onSupport: () -> Void
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { clock in
@@ -354,6 +399,7 @@ private struct NativeDashboardView: View {
                             .font(.system(size: 12)).foregroundStyle(.white.opacity(0.68))
                     }
                     stationPicker
+                    favoriteStationStrip
                     scheduleCard(at: clock.date)
                     upcomingCard(at: clock.date)
                     Button(action: onRecruitment) {
@@ -368,6 +414,20 @@ private struct NativeDashboardView: View {
                         }
                         .foregroundStyle(.white)
                         .padding(14)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
+                    }.buttonStyle(.plain)
+                    Button(action: onSupport) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "bubble.left.and.exclamationmark.bubble.right").font(.system(size: 16, weight: .semibold))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Pusat Bantuan & Laporan").font(.system(size: 12, weight: .semibold))
+                                Text("Laporkan insiden atau kirim saran").font(.system(size: 9)).foregroundStyle(.white.opacity(0.62))
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(.white).padding(14)
                         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 1))
                     }.buttonStyle(.plain)
@@ -414,6 +474,36 @@ private struct NativeDashboardView: View {
             .padding(13)
             .background(.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(0.20), lineWidth: 1))
+        }
+    }
+
+    private var favoriteStationStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("STASIUN FAVORIT · PANTAU CEPAT").font(.system(size: 8, weight: .heavy, design: .monospaced)).tracking(1).foregroundStyle(.white.opacity(0.62))
+                Spacer()
+                Text("\(model.favoriteStations.count)/6").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundStyle(.white.opacity(0.5))
+            }
+            if model.favoriteStations.isEmpty {
+                Text("Buka tab Stasiun lalu tekan bintang untuk menyimpan hingga 6 stasiun favorit.")
+                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.58)).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(model.favoriteStations) { station in
+                            Button { Task { await model.selectStation(station) } } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "star.fill").font(.system(size: 8))
+                                    Text("\(station.code) · \(station.shortName)").font(.system(size: 10, weight: .semibold))
+                                }
+                                .foregroundStyle(.white).padding(.horizontal, 11).padding(.vertical, 9)
+                                .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(.white.opacity(0.2), lineWidth: 0.8))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -540,29 +630,35 @@ private struct NativeStationsView: View {
                 .overlay(RoundedRectangle(cornerRadius: 15).stroke(.white.opacity(0.16), lineWidth: 1))
                 LazyVStack(spacing: 9) {
                     ForEach(filtered) { station in
-                        Button {
-                            Task { await model.selectStation(station) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text(station.code.isEmpty ? "—" : station.code)
-                                    .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                                    .foregroundStyle(.white)
-                                    .frame(width: 52, height: 48)
-                                    .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(station.name).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(.white)
-                                    Text(station.id == model.selectedStationID ? "Sedang dipantau" : station.id)
-                                        .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.58))
+                        HStack(spacing: 8) {
+                            Button { Task { await model.selectStation(station) } } label: {
+                                HStack(spacing: 12) {
+                                    Text(station.code.isEmpty ? "—" : station.code)
+                                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                        .foregroundStyle(.white).frame(width: 52, height: 48)
+                                        .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(station.name).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+                                        Text(station.id == model.selectedStationID ? "Sedang dipantau" : station.id)
+                                            .font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundStyle(.white.opacity(0.58))
+                                    }
+                                    Spacer(minLength: 2)
+                                    if station.id == model.selectedStationID { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.white.opacity(0.86)) }
+                                    else { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.42)) }
                                 }
-                                Spacer()
-                                if station.id == model.selectedStationID { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.white.opacity(0.86)) }
-                                else { Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.42)) }
+                                .padding(11).contentShape(Rectangle())
                             }
-                            .padding(11)
-                            .background(.white.opacity(station.id == model.selectedStationID ? 0.14 : 0.075), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(station.id == model.selectedStationID ? 0.28 : 0.12), lineWidth: 1))
+                            .buttonStyle(.plain)
+                            Button { model.toggleFavorite(station.id) } label: {
+                                Image(systemName: model.favoriteStationIDs.contains(station.id) ? "star.fill" : "star")
+                                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white.opacity(0.86))
+                                    .frame(width: 42, height: 48)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(model.favoriteStationIDs.contains(station.id) ? "Hapus favorit" : "Tambah favorit")
                         }
-                        .buttonStyle(.plain)
+                        .background(.white.opacity(station.id == model.selectedStationID ? 0.14 : 0.075), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(.white.opacity(station.id == model.selectedStationID ? 0.28 : 0.12), lineWidth: 1))
                     }
                 }
                 if filtered.isEmpty {
