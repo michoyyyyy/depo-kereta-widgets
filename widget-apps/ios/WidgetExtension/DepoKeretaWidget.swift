@@ -112,16 +112,62 @@ struct TrainWidgetProvider: AppIntentTimelineProvider {
 
     func timeline(for configuration: WidgetSelectionIntent, in context: Context) async -> Timeline<TrainWidgetEntry> {
         let now = Date()
-        let entry = await loadEntry(configuration)
-        // Ask WidgetKit to resolve the next train immediately after this event expires.
-        // WidgetKit may defer reloads according to its system timeline budget.
-        let nextUpdate: Date
-        if let target = entry.targetDate, target > now {
-            nextUpdate = target.addingTimeInterval(1.5)
+        let station = configuration.station
+        let stationId = station?.id ?? "delanggu"
+        let stationName = station?.name ?? "Delanggu"
+        let stationCode = station?.code ?? "DL"
+        let eventMode = configuration.eventMode.rawValue
+        let theme = configuration.theme == .systemDefault ? WidgetSharedStore.defaultTheme() : configuration.theme
+        let resolved = await resolvePayload(stationId: stationId, eventMode: eventMode)
+
+        var entries: [TrainWidgetEntry] = []
+        if let payload = resolved.payload {
+            // The API/CDN may return a timeline created shortly before this
+            // provider invocation. If one or more boundaries have already
+            // passed, the root payload can be stale. Start from the newest
+            // snapshot whose displayAt is due, rather than replaying the old
+            // root event until the next future boundary.
+            let dueSnapshot = (payload.timeline ?? [])
+                .compactMap { snapshot -> (WidgetPayload.TimelineSnapshot, Date)? in
+                    guard let date = WidgetSharedStore.parseDate(snapshot.displayAt),
+                          date <= now.addingTimeInterval(0.25) else { return nil }
+                    return (snapshot, date)
+                }
+                .max { $0.1 < $1.1 }?.0
+
+            entries.append(makeEntry(payload, stationId: stationId, stationName: stationName, stationCode: stationCode,
+                                     eventMode: eventMode, offline: resolved.offline, theme: theme,
+                                     snapshot: dueSnapshot, entryDate: now))
+
+            // The API returns already-computed future states. WidgetKit can render
+            // these locally at their dates instead of waking the app/network again
+            // after every arrival or departure boundary.
+            for snapshot in payload.timeline ?? [] {
+                guard let displayDate = WidgetSharedStore.parseDate(snapshot.displayAt),
+                      displayDate > now.addingTimeInterval(0.25) else { continue }
+                entries.append(makeEntry(payload, stationId: stationId, stationName: stationName, stationCode: stationCode,
+                                         eventMode: eventMode, offline: resolved.offline, theme: theme,
+                                         snapshot: snapshot, entryDate: displayDate))
+            }
         } else {
-            nextUpdate = now.addingTimeInterval(60)
+            entries.append(fallback(stationId, stationName, stationCode, theme, diagnostic: resolved.diagnostic))
         }
-        return Timeline(entries: [entry], policy: .after(nextUpdate))
+
+        entries.sort { $0.date < $1.date }
+        var uniqueEntries: [TrainWidgetEntry] = []
+        var lastSecond: Int?
+        for entry in entries {
+            let second = Int(entry.date.timeIntervalSince1970.rounded())
+            if second == lastSecond { continue }
+            uniqueEntries.append(entry)
+            lastSecond = second
+        }
+
+        // Refresh from the server after the prepared timeline has been consumed.
+        // Timeline entries still provide the in-between state changes locally.
+        let lastDate = uniqueEntries.last?.date ?? now
+        let nextRefresh = max(now.addingTimeInterval(15 * 60), lastDate.addingTimeInterval(5 * 60))
+        return Timeline(entries: uniqueEntries, policy: .after(nextRefresh))
     }
 
     private func loadEntry(_ configuration: WidgetSelectionIntent) async -> TrainWidgetEntry {
@@ -130,37 +176,50 @@ struct TrainWidgetProvider: AppIntentTimelineProvider {
         let stationName = station?.name ?? "Delanggu"
         let stationCode = station?.code ?? "DL"
         let theme = configuration.theme == .systemDefault ? WidgetSharedStore.defaultTheme() : configuration.theme
+        let resolved = await resolvePayload(stationId: stationId, eventMode: configuration.eventMode.rawValue)
+        guard let payload = resolved.payload else {
+            return fallback(stationId, stationName, stationCode, theme, diagnostic: resolved.diagnostic)
+        }
+        return makeEntry(payload, stationId: stationId, stationName: stationName, stationCode: stationCode,
+                         eventMode: configuration.eventMode.rawValue, offline: resolved.offline, theme: theme)
+    }
 
+    private func resolvePayload(stationId: String, eventMode: String) async -> (payload: WidgetPayload?, offline: Bool, diagnostic: String) {
         do {
-            let payload = try await WidgetSharedStore.fetchPayload(station: stationId, event: configuration.eventMode.rawValue)
-            return makeEntry(payload, stationId: stationId, stationName: stationName, stationCode: stationCode,
-                             eventMode: configuration.eventMode.rawValue, offline: false, theme: theme)
+            let payload = try await WidgetSharedStore.fetchPayload(station: stationId, event: eventMode)
+            return (payload, false, "")
         } catch {
             let diagnostic = WidgetSharedStore.diagnosticText(for: error)
-            if let cached = WidgetSharedStore.cachedPayload(station: stationId, event: configuration.eventMode.rawValue) {
-                return makeEntry(cached, stationId: stationId, stationName: stationName, stationCode: stationCode,
-                                 eventMode: configuration.eventMode.rawValue, offline: true, theme: theme)
+            if let cached = WidgetSharedStore.cachedPayload(station: stationId, event: eventMode) {
+                return (cached, true, diagnostic)
             }
-            if configuration.eventMode.rawValue != "next",
-               let cachedNext = WidgetSharedStore.cachedPayload(station: stationId, event: "next") {
-                return makeEntry(cachedNext, stationId: stationId, stationName: stationName, stationCode: stationCode,
-                                 eventMode: "next", offline: true, theme: theme)
+            if eventMode != "next", let cachedNext = WidgetSharedStore.cachedPayload(station: stationId, event: "next") {
+                return (cachedNext, true, diagnostic)
             }
-            return fallback(stationId, stationName, stationCode, theme, diagnostic: diagnostic)
+            return (nil, false, diagnostic)
         }
     }
 
     private func makeEntry(_ payload: WidgetPayload, stationId: String, stationName: String, stationCode: String,
-                           eventMode: String, offline: Bool, theme: WidgetTheme) -> TrainWidgetEntry {
+                           eventMode: String, offline: Bool, theme: WidgetTheme,
+                           snapshot: WidgetPayload.TimelineSnapshot? = nil, entryDate: Date = Date()) -> TrainWidgetEntry {
         let station = payload.station
-        let train = payload.train
-        let event = payload.event
+        let train: WidgetPayload.WidgetTrain?
+        let event: WidgetPayload.WidgetEvent?
+        if let snapshot {
+            // A nil train/event in a snapshot is an intentional "no next train" state.
+            train = snapshot.train
+            event = snapshot.event
+        } else {
+            train = payload.train
+            event = payload.event
+        }
         let parsedTarget = event.flatMap { WidgetSharedStore.parseDate($0.targetAt) }
-        let date = parsedTarget ?? event.map { Date().addingTimeInterval(max(0, $0.secondsRemaining)) }
+        let targetDate = parsedTarget ?? event.map { entryDate.addingTimeInterval(max(0, $0.secondsRemaining)) }
         let cachedAt = WidgetSharedStore.cachedAt(station: stationId, event: eventMode)
-        let isAvailable = payload.available ?? (train != nil && event != nil)
+        let isAvailable = snapshot?.available ?? payload.available ?? (train != nil && event != nil)
         return TrainWidgetEntry(
-            date: Date(),
+            date: entryDate,
             stationId: station?.id ?? stationId,
             stationName: station?.shortName.isEmpty == false ? station!.shortName : stationName,
             stationCode: station?.code ?? stationCode,
@@ -170,7 +229,7 @@ struct TrainWidgetProvider: AppIntentTimelineProvider {
             eventLabel: event?.label ?? (eventMode == "arrival" ? "KEDATANGAN" : eventMode == "departure" ? "KEBERANGKATAN" : "BERIKUTNYA"),
             eventTime: event?.time ?? "—",
             trainStatus: train?.status ?? "",
-            targetDate: date,
+            targetDate: targetDate,
             available: isAvailable && train != nil && event != nil,
             diagnostic: "",
             isOfflineCache: offline,

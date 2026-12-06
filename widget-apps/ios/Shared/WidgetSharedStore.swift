@@ -121,7 +121,7 @@ struct StationListResponse: Decodable {
 
 struct WidgetPayload: Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
-        case ok, available, station, train, event
+        case ok, available, station, train, event, timeline
     }
 
     let ok: Bool
@@ -129,6 +129,33 @@ struct WidgetPayload: Codable, Sendable {
     let station: WidgetStation?
     let train: WidgetTrain?
     let event: WidgetEvent?
+    let timeline: [TimelineSnapshot]?
+
+    struct TimelineSnapshot: Codable, Sendable {
+        private enum CodingKeys: String, CodingKey {
+            case displayAt, available, train, event
+        }
+
+        let displayAt: String
+        let available: Bool?
+        let train: WidgetTrain?
+        let event: WidgetEvent?
+
+        init(displayAt: String, available: Bool?, train: WidgetTrain?, event: WidgetEvent?) {
+            self.displayAt = displayAt
+            self.available = available
+            self.train = train
+            self.event = event
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            displayAt = try c.decodeIfPresent(String.self, forKey: .displayAt) ?? ""
+            available = try c.decodeIfPresent(Bool.self, forKey: .available)
+            train = try c.decodeIfPresent(WidgetTrain.self, forKey: .train)
+            event = try c.decodeIfPresent(WidgetEvent.self, forKey: .event)
+        }
+    }
 
     struct WidgetStation: Codable, Sendable {
         private enum CodingKeys: String, CodingKey {
@@ -205,8 +232,8 @@ struct WidgetPayload: Codable, Sendable {
         }
     }
 
-    init(ok: Bool, available: Bool?, station: WidgetStation?, train: WidgetTrain?, event: WidgetEvent?) {
-        self.ok = ok; self.available = available; self.station = station; self.train = train; self.event = event
+    init(ok: Bool, available: Bool?, station: WidgetStation?, train: WidgetTrain?, event: WidgetEvent?, timeline: [TimelineSnapshot]? = []) {
+        self.ok = ok; self.available = available; self.station = station; self.train = train; self.event = event; self.timeline = timeline
     }
 
     init(from decoder: Decoder) throws {
@@ -216,6 +243,7 @@ struct WidgetPayload: Codable, Sendable {
         station = try c.decodeIfPresent(WidgetStation.self, forKey: .station)
         train = try c.decodeIfPresent(WidgetTrain.self, forKey: .train)
         event = try c.decodeIfPresent(WidgetEvent.self, forKey: .event)
+        timeline = try c.decodeIfPresent([TimelineSnapshot].self, forKey: .timeline) ?? []
     }
 }
 
@@ -410,11 +438,19 @@ enum WidgetSharedStore {
         let stationObject = root["station"] as? [String: Any]
         let trainObject = root["train"] as? [String: Any]
         let eventObject = root["event"] as? [String: Any]
+        let timelineObjects = root["timeline"] as? [[String: Any]] ?? []
         let station = stationObject.map { WidgetPayload.WidgetStation(id: string($0["id"]), code: string($0["code"]), name: string($0["name"]), shortName: string($0["shortName"], string($0["name"]))) }
         let train = trainObject.map { WidgetPayload.WidgetTrain(no: string($0["no"], "—"), name: string($0["name"], "Kereta berikutnya"), relation: string($0["relation"]), arrival: string($0["arrival"], "—"), departure: string($0["departure"], "—"), status: string($0["status"], "REGULER")) }
         let event = eventObject.map { WidgetPayload.WidgetEvent(type: string($0["type"], "next"), label: string($0["label"], "BERIKUTNYA"), time: string($0["time"], "—"), secondsRemaining: number($0["secondsRemaining"]), targetAt: string($0["targetAt"])) }
+        let timeline = timelineObjects.map { item -> WidgetPayload.TimelineSnapshot in
+            let trainObject = item["train"] as? [String: Any]
+            let eventObject = item["event"] as? [String: Any]
+            let itemTrain = trainObject.map { WidgetPayload.WidgetTrain(no: string($0["no"], "—"), name: string($0["name"], "Kereta berikutnya"), relation: string($0["relation"]), arrival: string($0["arrival"], "—"), departure: string($0["departure"], "—"), status: string($0["status"], "REGULER")) }
+            let itemEvent = eventObject.map { WidgetPayload.WidgetEvent(type: string($0["type"], "next"), label: string($0["label"], "BERIKUTNYA"), time: string($0["time"], "—"), secondsRemaining: number($0["secondsRemaining"]), targetAt: string($0["targetAt"])) }
+            return WidgetPayload.TimelineSnapshot(displayAt: string(item["displayAt"]), available: flexibleBool(item["available"]), train: itemTrain, event: itemEvent)
+        }
         let available = flexibleBool(root["available"])
-        return WidgetPayload(ok: flexibleBool(root["ok"]) ?? false, available: available, station: station, train: train, event: event)
+        return WidgetPayload(ok: flexibleBool(root["ok"]) ?? false, available: available, station: station, train: train, event: event, timeline: timeline)
     }
 
     static func saveStations(_ stations: [StationDTO]) {

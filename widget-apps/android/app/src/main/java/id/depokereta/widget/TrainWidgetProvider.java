@@ -25,9 +25,11 @@ public class TrainWidgetProvider extends AppWidgetProvider {
     @Override public void onDeleted(Context context, int[] ids) {
         android.content.SharedPreferences.Editor editor = context.getSharedPreferences(WidgetRefreshWorker.PREFS, Context.MODE_PRIVATE).edit();
         for (int id : ids) {
-            editor.remove("station_" + id).remove("event_" + id).remove("payload_" + id);
+            editor.remove("station_" + id).remove("event_" + id).remove("payload_" + id)
+                .remove(WidgetBoundaryReceiver.indexKey(id));
         }
         editor.apply();
+        WidgetBoundaryReceiver.scheduleNext(context);
     }
 
     @Override public void onDisabled(Context context) {

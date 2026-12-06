@@ -4,7 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const widget = require("../api/widget");
-const { parseTime, getOperation, chooseNextEvent, getDirection } = widget.__test;
+const { parseTime, getOperation, chooseNextEvent, buildTimeline, getDirection } = widget.__test;
 
 test("widget API parses valid GAPEKA times and rejects Ls or invalid values", () => {
   assert.equal(parseTime("17:32"), 17 * 3600 + 32 * 60);
@@ -43,6 +43,90 @@ test("widget API keeps a dwelling train and counts down to departure", () => {
   assert.equal(result.event.type, "departure");
   assert.equal(result.event.time, "16:36");
   assert.equal(result.event.secondsRemaining, 4 * 60);
+});
+
+test("widget API selects an earlier train event instead of prioritizing a dwelling train departure", () => {
+  const now = new Date("2026-12-05T09:01:00.000Z"); // 16:01 WIB
+  const result = chooseNextEvent([
+    { no: "126", nama: "Dwelling", relasi: "GMR-SLO", datang: "16:00", berangkat: "16:10", status: "REGULER" },
+    { no: "10", nama: "Earlier departure", relasi: "SLO-GMR", datang: "-", berangkat: "16:05", status: "REGULER" }
+  ], now, "next");
+
+  assert.equal(result.train.no, "10");
+  assert.equal(result.event.type, "departure");
+  assert.equal(result.event.time, "16:05");
+});
+
+test("widget API timeline includes events scheduled before a dwelling train departs", () => {
+  const now = new Date("2026-12-05T09:01:00.000Z"); // 16:01 WIB
+  const timeline = buildTimeline([
+    { no: "126", nama: "Dwelling", relasi: "GMR-SLO", datang: "16:00", berangkat: "16:10", status: "REGULER" },
+    { no: "10", nama: "Earlier departure", relasi: "SLO-GMR", datang: "-", berangkat: "16:05", status: "REGULER" }
+  ], now, "next");
+
+  assert.deepEqual(timeline.filter(item => item.available).slice(0, 2).map(item => [item.train.no, item.event.type, item.event.time]), [
+    ["10", "departure", "16:05"],
+    ["126", "departure", "16:10"]
+  ]);
+});
+
+test("widget API precomputes arrival, departure, and the following train as timeline states", () => {
+  const now = new Date("2026-12-05T09:00:00.000Z"); // 16:00 WIB
+  const timeline = buildTimeline([
+    { no: "126", nama: "Batavia", relasi: "GMR-SLO", datang: "16:05", berangkat: "16:08", status: "REGULER" },
+    { no: "10", nama: "Argo", relasi: "GMR-SLO", datang: "16:10", berangkat: "16:12", status: "FAKULTATIF" }
+  ], now, "next");
+
+  assert.equal(timeline.length, 5);
+  assert.deepEqual(timeline.filter(item => item.available).map(item => [item.train.no, item.event.type, item.event.time]), [
+    ["126", "arrival", "16:05"],
+    ["126", "departure", "16:08"],
+    ["10", "arrival", "16:10"],
+    ["10", "departure", "16:12"]
+  ]);
+  assert.equal(timeline.at(-1).available, false);
+  assert.equal(Date.parse(timeline[1].displayAt), Date.parse(timeline[0].event.targetAt) + 300);
+  assert.equal(Date.parse(timeline[2].displayAt), Date.parse(timeline[1].event.targetAt) + 300);
+});
+
+test("widget API clears the widget after the final scheduled event expires", () => {
+  const now = new Date("2026-12-05T09:00:00.789Z"); // 16:00 WIB, with request milliseconds
+  const timeline = buildTimeline([
+    { no: "126", nama: "Batavia", relasi: "GMR-SLO", datang: "16:05", berangkat: "16:08", status: "REGULER" }
+  ], now, "next");
+
+  assert.equal(timeline.length, 3);
+  assert.equal(timeline[0].available, true);
+  assert.equal(timeline[1].event.type, "departure");
+  assert.equal(timeline[2].available, false);
+  assert.equal(timeline[2].train, null);
+  assert.equal(timeline[2].event, null);
+  assert.equal(new Date(timeline[0].event.targetAt).getUTCMilliseconds(), 0);
+});
+
+test("widget API advances immediately after the exact departure second", () => {
+  const now = new Date("2026-12-05T09:08:00.000Z"); // 16:08:00 WIB
+  const result = chooseNextEvent([
+    { no: "126", nama: "Batavia", relasi: "GMR-SLO", datang: "16:05", berangkat: "16:08", status: "REGULER" },
+    { no: "10", nama: "Argo", relasi: "GMR-SLO", datang: "16:10", berangkat: "16:12", status: "REGULER" }
+  ], now, "next");
+  assert.equal(result.train.no, "10");
+  assert.equal(result.event.type, "arrival");
+});
+
+test("widget API precomputed timeline respects arrival/departure widget filters", () => {
+  const now = new Date("2026-12-05T09:00:00.000Z"); // 16:00 WIB
+  const trains = [
+    { no: "1", nama: "Stop", relasi: "GMR-SLO", datang: "16:10", berangkat: "16:12", status: "REGULER" },
+    { no: "2", nama: "Start", relasi: "SLO-GMR", datang: "-", berangkat: "16:08", status: "REGULER" }
+  ];
+
+  const arrivals = buildTimeline(trains, now, "arrival");
+  const departures = buildTimeline(trains, now, "departure");
+  assert.ok(arrivals.filter(item => item.available).every(item => item.event.type === "arrival"));
+  assert.ok(departures.filter(item => item.available).every(item => item.event.type === "departure"));
+  assert.equal(arrivals[0].train.no, "1");
+  assert.equal(departures[0].train.no, "2");
 });
 
 test("widget API handles a train crossing midnight", () => {

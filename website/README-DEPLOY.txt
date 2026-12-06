@@ -90,11 +90,11 @@ BACKUP & RECOVERY
 
 
 NATIVE HOME SCREEN WIDGETS (ANDROID + IPHONE)
-- Endpoint publik berada di /api/widget.js. Endpoint hanya menyediakan daftar stasiun aktif dan satu event jadwal berikutnya; tidak pernah mengirim SUPABASE_SECRET_KEY ke aplikasi.
+- Endpoint publik berada di /api/widget.js. Endpoint menyediakan daftar stasiun aktif serta event saat ini dan urutan hingga 32 perubahan jadwal ke depan dalam horizon 24 jam; tidak pernah mengirim SUPABASE_SECRET_KEY ke aplikasi.
 - Uji daftar stasiun: /api/widget?mode=stations
-- Uji widget default: /api/widget?station=delanggu
+- Uji widget default: /api/widget?station=delanggu. Respons harus menyertakan properti `timeline` (array), bukan hanya `train` dan `event`.
 - Jenis event: event=next, event=arrival, atau event=departure.
-- Auto-Deploy sudah memasukkan api/widget.js; jalankan npm run sync:api sebelum melakukan Auto-Deploy dari Admin.
+- Auto-Deploy sudah memasukkan api/widget.js; jalankan `npm run sync:api` sebelum melakukan Auto-Deploy dari Admin agar salinan tertanam `WIDGET_API_SOURCE` tetap sama dengan api/widget.js.
 - Source companion app ada di ../widget-apps/. Ikuti widget-apps/README.md untuk Android Studio dan Xcode.
 - Android menyediakan layout 2x2 Square dan wide Rectangle yang dapat di-resize. iPhone menyediakan WidgetKit Small (Square), Medium (Rectangle), dan Large.
 - Widget mengambil data melalui endpoint server-side. Jangan memasukkan SUPABASE_SECRET_KEY, VAPID_PRIVATE_KEY, atau CRON_SECRET ke source native app.

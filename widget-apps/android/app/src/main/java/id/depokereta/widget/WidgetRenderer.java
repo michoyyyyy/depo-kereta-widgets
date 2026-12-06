@@ -29,6 +29,13 @@ public final class WidgetRenderer {
         String eventType = prefs.getString("event_" + widgetId, "next");
         JSONObject payload = WidgetDataStore.cachedPayload(context, stationId, eventType);
         if (payload == null && !"next".equals(eventType)) payload = WidgetDataStore.cachedPayload(context, stationId, "next");
+        render(context, manager, widgetId, payload);
+    }
+
+    public static void render(Context context, AppWidgetManager manager, int widgetId, JSONObject payload) {
+        android.content.SharedPreferences prefs = WidgetDataStore.prefs(context);
+        String stationId = prefs.getString("station_" + widgetId, "delanggu");
+        String eventType = prefs.getString("event_" + widgetId, "next");
 
         android.os.Bundle options = manager.getAppWidgetOptions(widgetId);
         int minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 120);

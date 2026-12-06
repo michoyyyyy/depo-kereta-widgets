@@ -1,8 +1,13 @@
 package id.depokereta.widget;
 
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.appwidget.AppWidgetManager;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
@@ -23,6 +28,7 @@ public class WidgetControlActivity extends Activity {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private TextView status, cacheSummary;
     private Button downloadButton;
+    private Button automationButton;
     private LinearLayout themeGrid;
     private String selectedTheme = "midnight";
     private boolean downloading = false;
@@ -57,11 +63,59 @@ public class WidgetControlActivity extends Activity {
         cacheSummary = text(cacheSummaryText(), 14, 0xFF9DEBD8, true); cacheSummary.setPadding(0, 12, 0, 6); root.addView(cacheSummary);
         downloadButton = new Button(this); downloadButton.setText("Unduh Semua Stasiun untuk Offline"); root.addView(downloadButton); downloadButton.setOnClickListener(v -> beginOfflineDownload());
         Button refresh = new Button(this); refresh.setText("Perbarui Widget Sekarang"); root.addView(refresh); refresh.setOnClickListener(v -> { WidgetRefreshWorker.enqueueNow(this); status.setText("Pembaruan dijadwalkan saat koneksi tersedia. Cache lama tetap aman."); });
+        TextView automationInfo = text("Widget menyiapkan perpindahan jadwal dari cache sebelum countdown selesai. Agar Android dapat mengganti kartu dengan lebih presisi saat layar utama tidak dibuka, izinkan akses Alarm & pengingat di pengaturan sistem. Tanpa izin ini, Android tetap memakai alarm perkiraan dan dapat menunda pembaruan saat hemat baterai.", 12, 0xFFB7C2D8, false);
+        automationInfo.setPadding(0, dp(14), 0, dp(5)); root.addView(automationInfo);
+        automationButton = new Button(this); root.addView(automationButton);
+        automationButton.setOnClickListener(v -> requestExactAlarmAccess());
+        updateAutomationPermissionUi();
         status = text("Data dan tema disimpan di perangkat.", 12, 0xFFBBC6DA, false); status.setPadding(0, 10, 0, 6); root.addView(status);
         TextView compatibility = text("Android Lock Screen: tampil jika versi Android dan launcher perangkat mendukung third-party keyguard widgets. Jika tidak tersedia, widget tetap bisa dipasang di Home Screen.", 11, 0xFF8290AA, false); compatibility.setPadding(0, 14, 0, 0); root.addView(compatibility);
         scroll.addView(root); setContentView(scroll);
         String preferred = getIntent().getStringExtra("station_id");
         if (preferred != null) status.setText("Widget stasiun " + preferred + " dibuka. Gunakan menu edit widget untuk mengganti stasiun.");
+    }
+
+    private void requestExactAlarmAccess() {
+        if (Build.VERSION.SDK_INT < 31) {
+            status.setText("Android versi ini tidak memerlukan izin Alarm & pengingat khusus.");
+            return;
+        }
+        AlarmManager alarm = (AlarmManager) getSystemService(ALARM_SERVICE);
+        if (alarm != null && alarm.canScheduleExactAlarms()) {
+            status.setText("Alarm presisi sudah aktif. Menjadwalkan ulang pergantian widget…");
+            WidgetRefreshWorker.enqueueNow(this);
+            WidgetBoundaryReceiver.scheduleNext(this);
+            updateAutomationPermissionUi();
+            return;
+        }
+        try {
+            startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:" + getPackageName())));
+        } catch (Exception error) {
+            status.setText("Buka Pengaturan > Aplikasi > Akses aplikasi khusus > Alarm & pengingat, lalu izinkan Depo Kereta.");
+        }
+    }
+
+    private void updateAutomationPermissionUi() {
+        if (automationButton == null) return;
+        if (Build.VERSION.SDK_INT < 31) {
+            automationButton.setText("Otomatisasi jadwal aktif di perangkat ini");
+            automationButton.setEnabled(false);
+            return;
+        }
+        AlarmManager alarm = (AlarmManager) getSystemService(ALARM_SERVICE);
+        boolean allowed = alarm != null && alarm.canScheduleExactAlarms();
+        automationButton.setText(allowed
+            ? "✓ Alarm presisi aktif — jadwal otomatis"
+            : "Aktifkan pergantian jadwal lebih presisi");
+        automationButton.setEnabled(!allowed);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateAutomationPermissionUi();
+        WidgetBoundaryReceiver.scheduleNext(this);
+        WidgetRefreshWorker.enqueueNow(this);
     }
 
     private void renderThemeGrid() {

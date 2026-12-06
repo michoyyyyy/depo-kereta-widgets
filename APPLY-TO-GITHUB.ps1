@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-# This script must be run from the extracted Depo-Kereta-OneApp-v0.4.0 folder.
+# Run this script from the extracted Depo-Kereta-OneApp-v0.4.2 folder.
 $Source = (Resolve-Path $PSScriptRoot).Path
 $Required = @(
     ".github\workflows\build-one-app.yml",
@@ -69,7 +69,7 @@ if ($LASTEXITCODE -gt 1) {
 }
 
 if ($HasChanges) {
-    git commit -m "Unify Depo Kereta portal and native widgets v0.4.0"
+    git commit -m "Fix automatic train widget transitions v0.4.2"
     if ($LASTEXITCODE -ne 0) {
         throw "git commit gagal. Periksa identitas Git atau perubahan yang belum terselesaikan."
     }
@@ -87,5 +87,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host ""
-Write-Host "BERHASIL: source Depo Kereta One App v0.4.0 sudah dikirim ke GitHub." -ForegroundColor Green
+Write-Host "BERHASIL: source Depo Kereta One App v0.4.2 sudah dikirim ke GitHub." -ForegroundColor Green
 Write-Host "Berikutnya: GitHub -> Actions -> Build Depo Kereta One App -> Run workflow." -ForegroundColor Green

@@ -440,6 +440,7 @@ test("embedded API sources in index.html match deployable api files", () => {
     PUSH_API_SOURCE: "api/push.js",
     MONITORING_API_SOURCE: "api/monitoring.js",
     PUSH_SERVICE_SOURCE: "api/_lib/push-service.js",
+    WIDGET_API_SOURCE: "api/widget.js",
     SERVICE_WORKER_SOURCE: "sw.js",
     NOTIFICATIONS_HTML_SOURCE: "notifications.html",
     STATUS_HTML_SOURCE: "status.html",

@@ -13,7 +13,7 @@ def get_json(url: str) -> dict:
         headers={
             "Accept": "application/json",
             "Cache-Control": "no-cache",
-            "User-Agent": "DepoKeretaWidget-CI/0.3.5",
+            "User-Agent": "DepoKeretaWidget-CI/0.4.2",
         },
     )
     with urlopen(request, timeout=18) as response:
@@ -51,11 +51,39 @@ def main() -> int:
         available = payload.get("available") is True
         if available and (not isinstance(payload.get("train"), dict) or not isinstance(payload.get("event"), dict)):
             raise RuntimeError(f"{event}: API marks schedule available but train/event is missing.")
+
+        timeline = payload.get("timeline")
+        if not isinstance(timeline, list):
+            raise RuntimeError(
+                f"{event}: API has no timeline array. Deploy website/api/widget.js v0.4.2+ "
+                "before building the native app."
+            )
+        if len(timeline) > 32:
+            raise RuntimeError(f"{event}: API timeline exceeds the 32-entry safety limit.")
+        previous_display_at = None
+        for index, item in enumerate(timeline):
+            if not isinstance(item, dict) or not isinstance(item.get("displayAt"), str):
+                raise RuntimeError(f"{event}: timeline entry {index} has no displayAt timestamp.")
+            try:
+                from datetime import datetime
+                display_at = datetime.fromisoformat(item["displayAt"].replace("Z", "+00:00"))
+            except ValueError as error:
+                raise RuntimeError(f"{event}: timeline entry {index} has an invalid displayAt.") from error
+            if previous_display_at is not None and display_at <= previous_display_at:
+                raise RuntimeError(f"{event}: timeline displayAt values are not strictly increasing.")
+            previous_display_at = display_at
+            if item.get("available") is True and (
+                not isinstance(item.get("train"), dict) or not isinstance(item.get("event"), dict)
+            ):
+                raise RuntimeError(f"{event}: available timeline entry {index} has no train/event.")
+        if available and not timeline:
+            raise RuntimeError(f"{event}: API marks schedule available but timeline is empty.")
         results[event] = available
 
     print(f"Widget API OK: {len(stations)} active stations; all three event modes respond for {station_id}.")
     for event, available in results.items():
-        print(f"  {event}: {'available' if available else 'no matching event (valid response)'}")
+        payload_label = "available" if available else "no matching event (valid response)"
+        print(f"  {event}: {payload_label}; timeline validated")
     return 0
 
 

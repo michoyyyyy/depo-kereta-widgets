@@ -4,6 +4,9 @@ const SUPABASE_TIMEOUT_MS = 6000;
 const PAGE_SIZE = 500;
 const MAX_SCHEDULE_ROWS = 10000;
 const CACHE_TTL_MS = 15000;
+const MAX_WIDGET_TIMELINE_ENTRIES = 32;
+const WIDGET_TIMELINE_HORIZON_MS = 24 * 60 * 60 * 1000;
+const WIDGET_TRANSITION_GRACE_MS = 300;
 const cache = new Map();
 
 function send(res, status, payload, cacheSeconds) {
@@ -145,7 +148,6 @@ function chooseNextEvent(schedules, nowDate, eventFilter) {
   const now = nowDate || new Date();
   const nowSeconds = getWibClock(now);
   let dwelling = null;
-  const candidates = [];
   for (const train of schedules || []) {
     if (!train || train.active === false) continue;
     const type = getOperation(train);
@@ -157,7 +159,7 @@ function chooseNextEvent(schedules, nowDate, eventFilter) {
         const arrivalAt = dayOffset * 86400 + arrival;
         let departureAt = dayOffset * 86400 + departure;
         if (departure < arrival) departureAt += 86400;
-        if (arrivalAt <= nowSeconds && nowSeconds <= departureAt) {
+        if (arrivalAt <= nowSeconds && nowSeconds < departureAt) {
           if (!dwelling || departureAt < dwelling.targetSeconds) {
             dwelling = { train, stage: "DEPARTURE", targetSeconds: departureAt, targetTime: train.berangkat };
           }
@@ -165,7 +167,9 @@ function chooseNextEvent(schedules, nowDate, eventFilter) {
       }
     }
   }
-  if (dwelling) return finishEvent(dwelling, now, nowSeconds);
+  // A train currently dwelling at the station contributes its departure as
+  // one candidate; it must not hide another train scheduled to move earlier.
+  const candidates = dwelling ? [dwelling] : [];
 
   function add(train, seconds, stage, time) {
     if (seconds > nowSeconds) candidates.push({ train, targetSeconds: seconds, stage, targetTime: time });
@@ -210,9 +214,53 @@ function finishEvent(event, now, nowSeconds) {
       label: operationLabel,
       time: String(event.targetTime || "-"),
       secondsRemaining,
-      targetAt: new Date(now.getTime() + secondsRemaining * 1000).toISOString()
+      // Align to the exact WIB second; Date may carry milliseconds from the API request.
+      targetAt: new Date(now.getTime() - now.getMilliseconds() + Math.max(0, event.targetSeconds - nowSeconds) * 1000).toISOString()
     }
   };
+}
+
+/**
+ * Pre-compute future widget states while the schedule is available on the server.
+ * Native widgets can then switch from arrival -> departure -> the next train
+ * without needing to wake the app or make a network request at every boundary.
+ */
+function buildTimeline(schedules, now, eventFilter) {
+  const start = now instanceof Date ? now : new Date(now || Date.now());
+  const horizon = start.getTime() + WIDGET_TIMELINE_HORIZON_MS;
+  const entries = [];
+  let cursor = new Date(start.getTime());
+
+  for (let index = 0; index < MAX_WIDGET_TIMELINE_ENTRIES; index += 1) {
+    const selected = chooseNextEvent(schedules, cursor, eventFilter);
+    if (!selected || !selected.event) {
+      // Clear an expired final train instead of leaving a negative countdown visible.
+      if (entries.length) {
+        entries.push({ displayAt: cursor.toISOString(), available: false, train: null, event: null });
+      }
+      break;
+    }
+
+    const targetAt = Date.parse(selected.event.targetAt);
+    if (!Number.isFinite(targetAt) || targetAt <= cursor.getTime()) break;
+    if (targetAt > horizon) {
+      if (entries.length) entries.push({ displayAt: cursor.toISOString(), available: false, train: null, event: null });
+      break;
+    }
+
+    entries.push({
+      displayAt: (index === 0 ? start : cursor).toISOString(),
+      available: true,
+      train: selected.train,
+      event: selected.event
+    });
+
+    const nextCursor = new Date(targetAt + WIDGET_TRANSITION_GRACE_MS);
+    if (nextCursor.getTime() <= cursor.getTime()) break;
+    cursor = nextCursor;
+  }
+
+  return entries;
 }
 
 function getDirection(station, train) {
@@ -239,17 +287,25 @@ async function getPayload(stationId, eventFilter) {
     throw error;
   }
   const schedules = await getSchedules(stationId);
-  const event = chooseNextEvent(schedules, new Date(), eventFilter);
-  if (!event) return { ok: true, available: false, station, train: null, event: null, updatedAt: new Date().toISOString() };
+  const now = new Date();
+  const timelineEvents = buildTimeline(schedules, now, eventFilter);
+  const event = timelineEvents[0];
+  if (!event) return { ok: true, available: false, station, train: null, event: null, timeline: [], updatedAt: now.toISOString() };
   const rawStation = await getStationMetadata(stationId);
+  const directionFor = train => getDirection({ direction: station.direction, _metadata: rawStation && rawStation.metadata }, train);
+  const timeline = timelineEvents.map(item => ({
+    displayAt: item.displayAt,
+    available: item.available !== false,
+    station,
+    train: item.train,
+    event: item.event,
+    direction: item.train ? directionFor(item.train) : ""
+  }));
   return {
     ok: true,
-    available: true,
-    station,
-    train: event.train,
-    event: event.event,
-    direction: getDirection({ direction: station.direction, _metadata: rawStation && rawStation.metadata }, event.train),
-    updatedAt: new Date().toISOString()
+    ...timeline[0],
+    timeline,
+    updatedAt: now.toISOString()
   };
 }
 
@@ -291,6 +347,7 @@ module.exports.__test = {
   parseTime,
   getOperation,
   chooseNextEvent,
+  buildTimeline,
   getDirection,
   clearCache: () => cache.clear()
 };

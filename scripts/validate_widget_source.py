@@ -91,8 +91,8 @@ require((android / "res/mipmap-xxxhdpi/ic_launcher.png").exists() and (ROOT / "a
 require((android / "res/mipmap-anydpi-v26/ic_launcher.xml").exists(), "Android adaptive launcher icon is missing")
 require("WIDGET_CATEGORY_KEYGUARD" in renderer_java and "widget_lock_screen" in renderer_java,
         "Android lock-screen layout selection is missing")
-require("BOOT_COMPLETED" in boot_java and "schedulePeriodic" in boot_java,
-        "Android boot restore/refresh handler is missing")
+require("BOOT_COMPLETED" in boot_java and "MY_PACKAGE_REPLACED" in boot_java and "schedulePeriodic" in boot_java,
+        "Android boot/app-update restore and refresh handler is missing")
 
 # iOS Info.plist and App Group entitlement parity.
 ios = ROOT / "widget-apps/ios"
@@ -144,10 +144,13 @@ require(re.search(r"(?m)^\s*@main\s*$\n\s*struct\s+DepoKeretaWidgetApp\s*:\s*App
         "iOS companion app entry point @main is missing")
 require("diagnostic" in swift_widget and "decodePayloadLenient" in swift_shared,
         "iOS widget API diagnostics/tolerant decoder are missing")
-require("target.addingTimeInterval(1.5)" in swift_widget,
-        "iOS widget should request a timeline refresh immediately after the event countdown expires")
-require("scheduleBoundaryRefresh" in (java_root / "WidgetRefreshWorker.java").read_text(encoding="utf-8"),
-        "Android widget should schedule an online refresh at the current event boundary")
+require("payload.timeline" in swift_widget and "snapshot: snapshot" in swift_widget,
+        "iOS widget must include precomputed future train states in the WidgetKit timeline")
+boundary_java = (java_root / "WidgetBoundaryReceiver.java").read_text(encoding="utf-8")
+require("AlarmManager.RTC_WAKEUP" in boundary_java and "renderDueStates" in boundary_java,
+        "Android widget must apply precomputed states from local cache at train-time boundaries")
+require("SCHEDULE_EXACT_ALARM" in (android / "AndroidManifest.xml").read_text(encoding="utf-8"),
+        "Android widget must declare optional exact-alarm permission for precise automatic transitions")
 require("decodeStationsLenient" in swift_shared and "isTransient" in swift_shared,
         "iOS station decoding and transient network retry are missing")
 require("diagnosticText(for: error)" in swift_widget,

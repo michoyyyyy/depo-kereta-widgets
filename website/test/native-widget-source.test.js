@@ -67,10 +67,30 @@ test("iOS installation contains the website portal and WidgetKit in one app bund
   assert.match(project, /DepoKeretaWidgetExtension/);
 });
 
-test("countdown expiry requests a fresh schedule on both platforms", () => {
-  const android = read("widget-apps/android/app/src/main/java/id/depokereta/widget/WidgetRefreshWorker.java");
+test("iOS timeline starts from the latest snapshot already due", () => {
   const ios = read("widget-apps/ios/WidgetExtension/DepoKeretaWidget.swift");
-  assert.match(android, /scheduleBoundaryRefresh/);
-  assert.match(android, /targetMillis\(current\)/);
-  assert.match(ios, /target\.addingTimeInterval\(1\.5\)/);
+  assert.match(ios, /let dueSnapshot = \(payload\.timeline \?\? \[\]\)/);
+  assert.match(ios, /date <= now\.addingTimeInterval\(0\.25\)/);
+  assert.match(ios, /\.max \{ \$0\.1 < \$1\.1 \}\?\.0/);
+  assert.match(ios, /snapshot: dueSnapshot, entryDate: now/);
+});
+
+test("countdown expiry advances from a precomputed local timeline on both platforms", () => {
+  const android = read("widget-apps/android/app/src/main/java/id/depokereta/widget/WidgetRefreshWorker.java");
+  const androidBoundary = read("widget-apps/android/app/src/main/java/id/depokereta/widget/WidgetBoundaryReceiver.java");
+  const androidManifest = read("widget-apps/android/app/src/main/AndroidManifest.xml");
+  const ios = read("widget-apps/ios/WidgetExtension/DepoKeretaWidget.swift");
+  const api = read("website/api/widget.js");
+  assert.match(android, /WidgetBoundaryReceiver\.scheduleNext/);
+  assert.match(androidBoundary, /AlarmManager\.RTC_WAKEUP/);
+  assert.match(androidBoundary, /setExactAndAllowWhileIdle/);
+  assert.match(androidBoundary, /renderDueStates/);
+  assert.match(androidManifest, /SCHEDULE_EXACT_ALARM/);
+  assert.match(androidManifest, /MY_PACKAGE_REPLACED/);
+  assert.match(ios, /payload\.timeline/);
+  assert.match(ios, /snapshot: snapshot/);
+  assert.match(ios, /A nil train\/event in a snapshot is an intentional/);
+  assert.match(api, /available: false, train: null, event: null/);
+  assert.match(api, /buildTimeline/);
+  assert.match(api, /WIDGET_TRANSITION_GRACE_MS/);
 });
